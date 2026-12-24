@@ -2,6 +2,17 @@
 
 এটা আইনি পরামর্শ নয়। চালু করার আগে প্রতিটি প্রোভাইডারের বর্তমান শর্ত নিজে পড়ে নিতে হবে।
 
+## বর্তমান প্রোডাকশন-রেডিনেস অডিট
+
+- Node/React source-এ verified Firebase token lookup, owner-scoped server store, quota reserve/refund, formula-safe CSV escaping এবং default-off Phase 3 hooks আছে; এগুলো production-এ চালু আছে বলে ধরে নেওয়া যাবে না।
+- বর্তমান publish workflow PHP starter API প্রকাশ করে, পূর্ণ chat/auth/admin app নয়। Local live-artifact probe-এ `/manifest.webmanifest` `200 text/html` (manifest নয়) এবং unauthenticated `/api/admin/overview` `404` দিয়েছে। Production readiness তাই **blocked**।
+- 2026-12-24-এ production domain-এর HTTP smoke checks এই environment-এ DNS resolution error (`Could not resolve host`) দিয়ে ব্যর্থ হয়েছে; তাই live server বা Firebase Console-এর অবস্থা যাচাই করা যায়নি।
+- Gateway/MCP URL validation HTTP(S), credentials, local hostnames, private/reserved IPv4 এবং IPv6 literal আটকায়। Gateway URL কেবল trusted admin/server configuration-এ দিন; DNS hostname-এর resolved address এখানে pin বা যাচাই করা হয় না।
+- Server-side admin email grant শুধু `OWNER_EMAIL` ও `ADMIN_EMAILS` থেকে আসে; Firestore-এর অতিরিক্ত admin access-এর জন্য client-write-অযোগ্য `/admins/{uid}` marker লাগে। অজানা hard-coded admin allowlist রাখা যাবে না।
+- Dependency audit-এ বর্তমান `vite-plugin-pwa`/Workbox build dependency tree-তে ৪টি moderate advisory পাওয়া গেছে (`glob`, `minimatch`, `workbox-build` সহ)। প্রস্তাবিত fix plugin-এর major downgrade, তাই compatibility যাচাই ছাড়া force-update করা হয়নি; production release-এর আগে নিরাপদ version/override নির্ধারণ করে আবার audit চালাতে হবে।
+- Guest quota পরিচয় Express-এর trusted `req.ip` ও User-Agent থেকে হয়। `TRUST_PROXY` ফাঁকা থাকলে forwarded header বিশ্বাস করা হয় না; reverse proxy-র সঠিক IP/CIDR যাচাই করে তবেই সেট করুন।
+- Firestore config/rules ফাইলের সামঞ্জস্য সোর্সে যাচাই করা যায়; Google Sign-In enable, Authorized domains, deployed rules এবং live project/database status Firebase Console-এ মালিককে যাচাই করতে হবে।
+
 ## নিরাপত্তার চেকলিস্ট
 
 - [ ] API key শুধু ব্যাকএন্ডে, এনক্রিপ্ট করে রাখা

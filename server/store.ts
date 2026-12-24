@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { isIP } from 'node:net';
 import type {
   AdminOverviewStats,
   AdminSettings,
@@ -153,7 +154,7 @@ export function isOwnerEmail(email: string | null | undefined): boolean {
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  const allowed = new Set<string>([primaryOwner, 'kitifive14694@gmail.com', ...extraAdmins]);
+  const allowed = new Set<string>([primaryOwner, ...extraAdmins]);
   return allowed.has(normalized);
 }
 
@@ -161,21 +162,42 @@ export function isSafeExternalUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    const ipAddress = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
     if (
+      !host ||
       host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host === '[::1]' ||
+      host.endsWith('.localhost') ||
       host.endsWith('.local') ||
       host.endsWith('.internal') ||
-      host === '169.254.169.254' ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      host.endsWith('.test') ||
+      host.endsWith('.invalid') ||
+      host.endsWith('.example') ||
+      host === 'home.arpa'
     ) {
       return false;
+    }
+    const ipVersion = isIP(ipAddress);
+    if (ipVersion === 6) return false;
+    if (ipVersion === 4) {
+      const [first, second, third] = ipAddress.split('.').map(Number);
+      if (
+        first === 0 ||
+        first === 10 ||
+        first === 127 ||
+        first >= 224 ||
+        (first === 100 && second >= 64 && second <= 127) ||
+        (first === 169 && second === 254) ||
+        (first === 172 && second >= 16 && second <= 31) ||
+        (first === 192 && second === 168) ||
+        (first === 192 && second === 0 && (third === 0 || third === 2)) ||
+        (first === 192 && second === 88 && third === 99) ||
+        (first === 198 && (second === 18 || second === 19 || (second === 51 && third === 100))) ||
+        (first === 203 && second === 0 && third === 113)
+      ) {
+        return false;
+      }
     }
     return true;
   } catch {

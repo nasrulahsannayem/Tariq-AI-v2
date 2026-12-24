@@ -2,6 +2,8 @@
 
 > যেকোনো AI agent-এর জন্য সম্পূর্ণ ক্রেডেনশিয়াল ও প্যাচ ম্যাপ দেখতে পড়ুন: **[docs/15-agent-credentials-and-patches.md](15-agent-credentials-and-patches.md)**।
 
+> **Deploy সতর্কতা:** নীচের React/Express আর্কিটেকচারটি repository source। বর্তমান Hostinger publish workflow PHP starter artifact তৈরি করে এবং Node `server.ts` বা root Vite build প্রকাশ করে না। PHP API-তে শুধু `/api/health` ও `/api/stream-test` আছে; chat/auth/admin route নেই। Node/React stack-এর জন্য যাচাইকৃত hosting runtime ও deploy path না হওয়া পর্যন্ত এই নথিকে live deployment-এর প্রমাণ হিসেবে ধরবেন না।
+
 ## ১. প্রযুক্তিগত স্ট্যাক (Tech Stack — v2.1)
 
 - **ফ্রন্টএন্ড ও PWA**: React 19, TypeScript, Vite 6, Tailwind CSS v4, `vite-plugin-pwa` (Workbox + iOS/Android PNG আইকন + অফলাইন শেল), Lucide Icons।

@@ -172,7 +172,11 @@ function sanitizeAttachments(raw: unknown): ChatAttachment[] {
 
 async function startServer() {
   const app = express();
-  app.set('trust proxy', true);
+  const trustedProxies = (process.env.TRUST_PROXY || '')
+    .split(',')
+    .map((proxy) => proxy.trim())
+    .filter(Boolean);
+  app.set('trust proxy', trustedProxies.length > 0 ? trustedProxies : false);
   app.use(express.json({ limit: '12mb' }));
 
   app.use((_req, res, next) => {
