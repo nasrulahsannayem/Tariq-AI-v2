@@ -3,11 +3,20 @@ import type {
   AdminOverviewStats,
   AdminSettings,
   BootstrapResponse,
+  ChatAttachment,
+  ChatFolder,
   ChatSession,
   ChatSummary,
+  CitationSource,
+  CompareVariant,
+  GeneratedImageData,
+  McpConnector,
   QuotaStatus,
   RouteMode,
+  SearchScope,
+  SharedChatSnapshot,
   Skill,
+  UserMemory,
   UserProfile,
 } from './types';
 
@@ -78,27 +87,105 @@ export const api = {
   bootstrap: () => requestJson<BootstrapResponse>('/api/bootstrap'),
   listChats: () => requestJson<{ chats: ChatSummary[] }>('/api/chats'),
   getChat: (id: string) => requestJson<{ chat: ChatSession }>(`/api/chats/${encodeURIComponent(id)}`),
-  createChat: (title?: string) =>
+  createChat: (title?: string, folderId?: string | null) =>
     requestJson<{ chat: ChatSession }>('/api/chats', {
       method: 'POST',
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, folderId }),
+    }),
+  updateChat: (id: string, patch: { title?: string; pinned?: boolean; folderId?: string | null }) =>
+    requestJson<{ chat: ChatSession }>(`/api/chats/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     }),
   renameChat: (id: string, title: string) =>
     requestJson<{ chat: ChatSession }>(`/api/chats/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     }),
+  branchChat: (id: string, messageId: string) =>
+    requestJson<{ chat: ChatSession }>(`/api/chats/${encodeURIComponent(id)}/branch`, {
+      method: 'POST',
+      body: JSON.stringify({ messageId }),
+    }),
+  shareChat: (id: string) =>
+    requestJson<{ share: SharedChatSnapshot }>(`/api/chats/${encodeURIComponent(id)}/share`, {
+      method: 'POST',
+    }),
+  revokeShare: (id: string) =>
+    requestJson<{ revoked: boolean }>(`/api/chats/${encodeURIComponent(id)}/share`, {
+      method: 'DELETE',
+    }),
+  getSharedChat: (shareId: string) =>
+    requestJson<{ share: SharedChatSnapshot }>(`/api/share/${encodeURIComponent(shareId)}`),
   deleteChat: (id: string) =>
     requestJson<{ deleted: boolean }>(`/api/chats/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
   setFeedback: (chatId: string, msgId: string, feedback: 'up' | 'down' | null) =>
-    requestJson<{ saved: boolean }>(`/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(msgId)}/feedback`, {
-      method: 'POST',
-      body: JSON.stringify({ feedback }),
-    }),
+    requestJson<{ saved: boolean }>(
+      `/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(msgId)}/feedback`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ feedback }),
+      }
+    ),
   exportChats: () =>
     requestJson<{ exportedAt: string; userId: string; chats: ChatSession[] }>('/api/chats/export/all'),
+
+  // Folders
+  listFolders: () => requestJson<{ folders: ChatFolder[] }>('/api/folders'),
+  createFolder: (name: string) =>
+    requestJson<{ folder: ChatFolder }>('/api/folders', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  deleteFolder: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/folders/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Memory
+  listMemory: () => requestJson<{ memories: UserMemory[] }>('/api/memory'),
+  addMemory: (content: string) =>
+    requestJson<{ memory: UserMemory }>('/api/memory', {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+  updateMemory: (id: string, patch: { content?: string; enabled?: boolean }) =>
+    requestJson<{ memory: UserMemory }>(`/api/memory/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteMemory: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/memory/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // MCP
+  listMcp: () => requestJson<{ connectors: McpConnector[] }>('/api/mcp'),
+
+  // Compare & Image Gen
+  compareChat: (payload: { message: string; chatId?: string; temporary?: boolean }) =>
+    requestJson<{ variants: CompareVariant[]; chatId?: string; messageId?: string; quota?: QuotaStatus }>(
+      '/api/chat/compare',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+  generateImage: (payload: {
+    prompt: string;
+    aspectRatio?: '1:1' | '16:9' | '4:3' | '3:4' | '9:16';
+    chatId?: string;
+    temporary?: boolean;
+  }) =>
+    requestJson<{ image: GeneratedImageData; chatId?: string; messageId?: string; quota?: QuotaStatus }>(
+      '/api/generate-image',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
 
   // Admin
   adminOverview: () => requestJson<{ stats: AdminOverviewStats }>('/api/admin/overview'),
@@ -134,12 +221,34 @@ export const api = {
     requestJson<{ deleted: boolean }>(`/api/admin/skills/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  adminCreateMcp: (connector: Partial<McpConnector>) =>
+    requestJson<{ connector: McpConnector }>('/api/admin/mcp', {
+      method: 'POST',
+      body: JSON.stringify(connector),
+    }),
+  adminUpdateMcp: (id: string, patch: Partial<McpConnector>) =>
+    requestJson<{ connector: McpConnector }>(`/api/admin/mcp/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  adminDeleteMcp: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/admin/mcp/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 };
 
 export interface StreamCallbacks {
   onMeta?: (info: { model: string; quota?: QuotaStatus }) => void;
   onChunk: (text: string) => void;
-  onDone: (info: { model: string; chatId?: string; messageId?: string; quota?: QuotaStatus }) => void;
+  onSources?: (sources: CitationSource[]) => void;
+  onDone: (info: {
+    model: string;
+    latencyMs?: number;
+    sources?: CitationSource[];
+    chatId?: string;
+    messageId?: string;
+    quota?: QuotaStatus;
+  }) => void;
   onError: (message: string, code?: string, quota?: QuotaStatus) => void;
 }
 
@@ -148,6 +257,13 @@ export async function streamChat(
     message: string;
     mode: RouteMode;
     chatId?: string;
+    folderId?: string | null;
+    temporary?: boolean;
+    webSearch?: boolean;
+    searchScope?: SearchScope;
+    agentId?: string;
+    agentSystemPrompt?: string;
+    attachments?: ChatAttachment[];
     history: Array<{ role: 'user' | 'assistant'; text: string }>;
   },
   callbacks: StreamCallbacks,
@@ -199,6 +315,8 @@ export async function streamChat(
           type?: string;
           text?: string;
           model?: string;
+          latencyMs?: number;
+          sources?: CitationSource[];
           chatId?: string;
           messageId?: string;
           message?: string;
@@ -206,6 +324,8 @@ export async function streamChat(
         };
         if (evt.type === 'meta' && evt.model) {
           callbacks.onMeta?.({ model: evt.model, quota: evt.quota });
+        } else if (evt.type === 'sources' && Array.isArray(evt.sources)) {
+          callbacks.onSources?.(evt.sources);
         } else if (evt.type === 'chunk' && evt.text) {
           callbacks.onChunk(evt.text);
         } else if (evt.type === 'error') {
@@ -215,6 +335,8 @@ export async function streamChat(
           finished = true;
           callbacks.onDone({
             model: evt.model || 'Tariq AI',
+            latencyMs: evt.latencyMs,
+            sources: evt.sources,
             chatId: evt.chatId,
             messageId: evt.messageId,
             quota: evt.quota,

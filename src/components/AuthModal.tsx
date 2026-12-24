@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, LogIn, ShieldCheck, MessageSquare, History } from 'lucide-react';
+import { X, LogIn, ShieldCheck, MessageSquare, History, Image as ImageIcon, Brain } from 'lucide-react';
 import type { Lang } from '../types';
 import type { AccentTheme } from '../theme';
 
@@ -8,6 +8,7 @@ interface AuthModalProps {
   reason: 'limit' | 'manual';
   guestLimit: number;
   userLimit: number;
+  userImageLimit?: number;
   lang: Lang;
   accent: AccentTheme;
   onClose: () => void;
@@ -19,6 +20,7 @@ export function AuthModal({
   reason,
   guestLimit,
   userLimit,
+  userImageLimit = 5,
   lang,
   accent,
   onClose,
@@ -104,11 +106,27 @@ export function AuthModal({
             </span>
           </div>
           <div className="flex items-center gap-3">
+            <ImageIcon size={16} className={accent.text} />
+            <span>
+              {lang === 'bn'
+                ? `প্রতিদিন ${userImageLimit}টি AI ছবি তৈরি ও ফাইল বিশ্লেষণ`
+                : `${userImageLimit} AI image generations daily & PDF/vision`}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <Brain size={16} className={accent.text} />
+            <span>
+              {lang === 'bn'
+                ? 'পার্সোনাল মেমরি — নিজের তথ্য দেখুন বা মুছুন'
+                : 'Personal memory you can edit or delete anytime'}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
             <History size={16} className={accent.text} />
             <span>
               {lang === 'bn'
-                ? 'শুধু আপনার জন্য আলাদা চ্যাট হিস্ট্রি'
-                : 'Private chat history tied to your User ID'}
+                ? 'ফোল্ডার, পিন, ব্রাঞ্চিং ও প্রাইভেট চ্যাট শেয়ার'
+                : 'Folders, pinned chats, branching & share links'}
             </span>
           </div>
           <div className="flex items-center gap-3">

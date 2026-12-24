@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Check, Calculator, ShoppingBag } from 'lucide-react';
+import { Copy, Check, Calculator, ShoppingBag, Megaphone } from 'lucide-react';
 import type { Lang } from '../types';
 import type { AccentTheme } from '../theme';
 import { streamChat } from '../api';
@@ -12,7 +12,7 @@ interface EcommerceHubProps {
 }
 
 export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: EcommerceHubProps) {
-  const [subTab, setSubTab] = useState<'kit' | 'profit'>('kit');
+  const [subTab, setSubTab] = useState<'kit' | 'profit' | 'ads'>('kit');
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState('Fashion & Clothing');
   const [price, setPrice] = useState('');
@@ -29,6 +29,19 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
   const [adCost, setAdCost] = useState('120');
   const [packagingCost, setPackagingCost] = useState('25');
   const [returnRate, setReturnRate] = useState('10');
+
+  // Ad Analyzer inputs (Facebook / Google / TikTok)
+  const [adPlatform, setAdPlatform] = useState<'Facebook' | 'Google' | 'TikTok'>('Facebook');
+  const [adSpend, setAdSpend] = useState('5000');
+  const [adImpressions, setAdImpressions] = useState('85000');
+  const [adClicks, setAdClicks] = useState('1420');
+  const [adOrders, setAdOrders] = useState('36');
+  const [adRevenue, setAdRevenue] = useState('34200');
+  const [adCopyText, setAdCopyText] = useState('');
+  const [adAnalysis, setAdAnalysis] = useState('');
+  const [adLoading, setAdLoading] = useState(false);
+  const [adError, setAdError] = useState<string | null>(null);
+  const [adCopied, setAdCopied] = useState(false);
 
   const handleGenerateKit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,20 +72,60 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
         onError: (msg, code, q) => {
           setLoading(false);
           if (q) onQuotaChange(q.used, q.remaining, q.limit, q.isGuest);
-          if (code === 'login_required') {
-            onRequireLogin();
-          } else {
-            setError(msg);
-          }
+          if (code === 'login_required') onRequireLogin();
+          else setError(msg);
         },
       }
     );
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(result);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+  // Ad metrics calculation
+  const spend = Math.max(0, Number(adSpend) || 0);
+  const impr = Math.max(0, Number(adImpressions) || 0);
+  const clicks = Math.max(0, Number(adClicks) || 0);
+  const orders = Math.max(0, Number(adOrders) || 0);
+  const revenue = Math.max(0, Number(adRevenue) || 0);
+
+  const ctr = impr > 0 ? (clicks / impr) * 100 : 0;
+  const cpc = clicks > 0 ? spend / clicks : 0;
+  const cpm = impr > 0 ? (spend / impr) * 1000 : 0;
+  const cpa = orders > 0 ? spend / orders : 0;
+  const roas = spend > 0 ? revenue / spend : 0;
+
+  const handleAnalyzeAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adLoading) return;
+    setAdLoading(true);
+    setAdAnalysis('');
+    setAdError(null);
+
+    const prompt =
+      lang === 'bn'
+        ? `${adPlatform} অ্যাড ক্যাম্পেইন বিশ্লেষণ করো এবং স্পষ্ট ও বাস্তবসম্মত উন্নতির পরামর্শ দাও:\n- প্ল্যাটফর্ম: ${adPlatform}\n- মোট খরচ (Spend): ${spend} টাকা\n- ইমপ্রেশন: ${impr}\n- ক্লিক: ${clicks}\n- অর্ডার/কনভার্শন: ${orders}\n- মোট বিক্রি (Revenue): ${revenue} টাকা\n- হিসাবকৃত CTR: ${ctr.toFixed(2)}%, CPC: ${cpc.toFixed(2)} টাকা, CPM: ${cpm.toFixed(2)} টাকা, CPA: ${cpa.toFixed(2)} টাকা, ROAS: ${roas.toFixed(2)}x\n- বর্তমান অ্যাড কপি: ${adCopyText.trim() || 'দেওয়া হয়নি'}\n\nযা বিশ্লেষণ করবে:\n১. ক্যাম্পেইনের বর্তমান স্বাস্থ্য (কোন মেট্রিক ভালো, কোথায় সমস্যা)\n২. খরচ কমানো ও ROAS বাড়ানোর ৪টি কার্যকর পদক্ষেপ\n৩. এই প্ল্যাটফর্মের জন্য ২টি উন্নত হুক ও অ্যাড কপি খসড়া`
+        : `Audit this ${adPlatform} ad campaign and give practical, honest optimization steps:\n- Platform: ${adPlatform}\n- Spend: ${spend}\n- Impressions: ${impr}\n- Clicks: ${clicks}\n- Orders/Conversions: ${orders}\n- Revenue: ${revenue}\n- Computed metrics: CTR ${ctr.toFixed(2)}%, CPC ${cpc.toFixed(2)}, CPM ${cpm.toFixed(2)}, CPA ${cpa.toFixed(2)}, ROAS ${roas.toFixed(2)}x\n- Current ad copy: ${adCopyText.trim() || 'Not provided'}\n\nInclude:\n1. Performance diagnosis (strengths vs bottlenecks)\n2. 4 concrete actions to lower CPA and improve ROAS\n3. 2 stronger ad hooks/copy variations tailored to ${adPlatform}`;
+
+    let output = '';
+    await streamChat(
+      { message: prompt, mode: 'deep', history: [] },
+      {
+        onChunk: (chunk) => {
+          output += chunk;
+          setAdAnalysis(output);
+        },
+        onDone: (info) => {
+          setAdLoading(false);
+          if (info.quota) {
+            onQuotaChange(info.quota.used, info.quota.remaining, info.quota.limit, info.quota.isGuest);
+          }
+        },
+        onError: (msg, code, q) => {
+          setAdLoading(false);
+          if (q) onQuotaChange(q.used, q.remaining, q.limit, q.isGuest);
+          if (code === 'login_required') onRequireLogin();
+          else setAdError(msg);
+        },
+      }
+    );
   };
 
   const buy = Math.max(0, Number(buyCost) || 0);
@@ -89,20 +142,20 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
 
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+      <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
           <div className="space-y-1">
             <h2 className="text-2xl font-bold tracking-tight">
-              {lang === 'bn' ? 'ই-কমার্স হাব' : 'E-Commerce Hub'}
+              {lang === 'bn' ? 'ই-কমার্স ও অ্যাড হাব' : 'E-Commerce & Ads Hub'}
             </h2>
             <p className="text-sm text-neutral-600 dark:text-neutral-400">
               {lang === 'bn'
-                ? 'অনলাইন উদ্যোক্তাদের জন্য প্রোডাক্ট কিট ও লাভ–ক্ষতির হিসাব।'
-                : 'Product marketing kits and exact unit economics for online sellers.'}
+                ? 'প্রোডাক্ট কিট, নিট লাভের হিসাব এবং Facebook, Google ও TikTok অ্যাড বিশ্লেষণ।'
+                : 'Product marketing kits, exact unit economics, and Facebook, Google & TikTok ad audits.'}
             </p>
           </div>
 
-          <div className="inline-flex p-1 rounded-lg bg-neutral-200/70 dark:bg-neutral-800/80 text-xs shrink-0 self-start">
+          <div className="inline-flex p-1 rounded-lg bg-neutral-200/70 dark:bg-neutral-800/80 text-xs shrink-0 self-start overflow-x-auto max-w-full">
             <button
               onClick={() => setSubTab('kit')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer transition whitespace-nowrap ${
@@ -115,6 +168,17 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
               <span>{lang === 'bn' ? 'প্রোডাক্ট কিট' : 'Product Kit'}</span>
             </button>
             <button
+              onClick={() => setSubTab('ads')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer transition whitespace-nowrap ${
+                subTab === 'ads'
+                  ? 'bg-white dark:bg-[#161c1a] text-neutral-900 dark:text-neutral-100 shadow-sm'
+                  : 'text-neutral-600 dark:text-neutral-400'
+              }`}
+            >
+              <Megaphone size={14} />
+              <span>{lang === 'bn' ? 'অ্যাড বিশ্লেষণ' : 'Ad Analyzer'}</span>
+            </button>
+            <button
               onClick={() => setSubTab('profit')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer transition whitespace-nowrap ${
                 subTab === 'profit'
@@ -123,7 +187,7 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
               }`}
             >
               <Calculator size={14} />
-              <span>{lang === 'bn' ? 'লাভ ক্যালকুলেটর' : 'Profit Calculator'}</span>
+              <span>{lang === 'bn' ? 'লাভ ক্যালকুলেটর' : 'Profit Calc'}</span>
             </button>
           </div>
         </div>
@@ -144,7 +208,7 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                   value={productName}
                   onChange={(e) => setProductName(e.target.value)}
                   placeholder={lang === 'bn' ? 'যেমন: সুতি প্রিমিয়াম পাঞ্জাবি' : 'e.g. Cotton Panjabi'}
-                  className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none focus:border-neutral-400 dark:focus:border-neutral-600"
+                  className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none"
                 />
               </div>
 
@@ -156,7 +220,7 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none"
+                    className="w-full px-3 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none"
                   >
                     <option value="Fashion & Clothing">Fashion & Clothing</option>
                     <option value="Electronics & Gadgets">Electronics & Gadgets</option>
@@ -174,7 +238,7 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     placeholder={lang === 'bn' ? 'যেমন: ১,২৫০ টাকা' : 'e.g. 1250 BDT'}
-                    className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none"
                   />
                 </div>
               </div>
@@ -188,7 +252,7 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                   value={keyFeature}
                   onChange={(e) => setKeyFeature(e.target.value)}
                   placeholder={lang === 'bn' ? 'সাইজ, কাপড়, ওয়ারেন্টি বা ডেলিভারি তথ্য' : 'Size, material, warranty, or delivery details'}
-                  className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-lg text-sm bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none resize-none"
                 />
               </div>
 
@@ -216,7 +280,11 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                 </h3>
                 {result && (
                   <button
-                    onClick={handleCopy}
+                    onClick={() => {
+                      navigator.clipboard.writeText(result);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1600);
+                    }}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                   >
                     {copied ? <Check size={13} className={accent.text} /> : <Copy size={13} />}
@@ -236,6 +304,145 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                       : 'Fill in product details and generate to see your copy here.'}
                 </div>
               )}
+            </div>
+          </div>
+        ) : subTab === 'ads' ? (
+          <div className="space-y-6">
+            {/* Live Computed KPI Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {[
+                { label: 'CTR', val: `${ctr.toFixed(2)}%`, hint: ctr >= 1.5 ? 'Strong' : 'Improve hook' },
+                { label: 'CPC', val: `৳ ${cpc.toFixed(2)}`, hint: 'Cost / click' },
+                { label: 'CPM', val: `৳ ${cpm.toFixed(0)}`, hint: 'Cost / 1k views' },
+                { label: 'CPA', val: `৳ ${cpa.toFixed(0)}`, hint: 'Cost / order' },
+                { label: 'ROAS', val: `${roas.toFixed(2)}x`, hint: roas >= 3 ? 'Healthy' : roas >= 2 ? 'Watch margin' : 'Needs fix' },
+              ].map((m) => (
+                <div
+                  key={m.label}
+                  className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 p-4 space-y-1"
+                >
+                  <p className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">{m.label}</p>
+                  <p className="text-xl font-bold font-data">{m.val}</p>
+                  <p className="text-[10.5px] text-neutral-500 dark:text-neutral-400">{m.hint}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              <form
+                onSubmit={handleAnalyzeAd}
+                className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 p-5 space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    {lang === 'bn' ? 'অ্যাড প্ল্যাটফর্ম' : 'Ad Platform'}
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['Facebook', 'Google', 'TikTok'] as const).map((plat) => (
+                      <button
+                        key={plat}
+                        type="button"
+                        onClick={() => setAdPlatform(plat)}
+                        className={`py-2 px-3 rounded-lg text-xs font-medium border cursor-pointer transition ${
+                          adPlatform === plat
+                            ? `${accent.border} ${accent.soft} ${accent.text}`
+                            : 'border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                        }`}
+                      >
+                        {plat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {[
+                    { bn: 'মোট খরচ (৳)', en: 'Spend', val: adSpend, set: setAdSpend },
+                    { bn: 'ইমপ্রেশন', en: 'Impressions', val: adImpressions, set: setAdImpressions },
+                    { bn: 'ক্লিক', en: 'Clicks', val: adClicks, set: setAdClicks },
+                    { bn: 'অর্ডার সংখ্যা', en: 'Orders', val: adOrders, set: setAdOrders },
+                    { bn: 'মোট বিক্রি (৳)', en: 'Revenue', val: adRevenue, set: setAdRevenue },
+                  ].map((f) => (
+                    <div key={f.en} className="space-y-1">
+                      <label className="text-[11px] font-medium text-neutral-600 dark:text-neutral-400">
+                        {lang === 'bn' ? f.bn : f.en}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={f.val}
+                        onChange={(e) => f.set(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg text-sm font-data bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                    {lang === 'bn' ? 'বর্তমান অ্যাড কপি / হুক (ঐচ্ছিক)' : 'Current Ad Copy / Hook (Optional)'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={adCopyText}
+                    onChange={(e) => setAdCopyText(e.target.value)}
+                    placeholder={
+                      lang === 'bn'
+                        ? 'আপনার চলমান বিজ্ঞাপনের লেখা পেস্ট করলে এআই তা আরও উন্নত করে দেবে...'
+                        : 'Paste your current ad caption or headline for a direct rewrite...'
+                    }
+                    className="w-full px-3.5 py-2 rounded-lg text-sm bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none resize-none"
+                  />
+                </div>
+
+                {adError && (
+                  <p className="text-xs text-red-600 dark:text-red-400">{adError}</p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={adLoading}
+                  className={`w-full py-2.5 px-4 rounded-lg text-sm font-medium cursor-pointer disabled:opacity-50 ${accent.solid}`}
+                >
+                  {adLoading
+                    ? lang === 'bn' ? 'বিশ্লেষণ চলছে...' : 'Auditing campaign...'
+                    : lang === 'bn'
+                      ? `${adPlatform} অ্যাড বিশ্লেষণ করুন`
+                      : `Analyze ${adPlatform} Campaign`}
+                </button>
+              </form>
+
+              <div className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 p-5 min-h-[320px] flex flex-col">
+                <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-3 mb-3">
+                  <h3 className="text-sm font-semibold">
+                    {lang === 'bn' ? 'অপটিমাইজেশন রিপোর্ট' : 'Optimization Report'}
+                  </h3>
+                  {adAnalysis && (
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(adAnalysis);
+                        setAdCopied(true);
+                        setTimeout(() => setAdCopied(false), 1600);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                    >
+                      {adCopied ? <Check size={13} className={accent.text} /> : <Copy size={13} />}
+                      <span>{adCopied ? (lang === 'bn' ? 'কপি' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+                    </button>
+                  )}
+                </div>
+                {adAnalysis ? (
+                  <div className="text-sm leading-7 whitespace-pre-wrap flex-1">{adAnalysis}</div>
+                ) : (
+                  <div className="flex-1 flex items-center justify-center text-center text-sm text-neutral-500 dark:text-neutral-400 px-4">
+                    {adLoading
+                      ? lang === 'bn' ? 'ক্যাম্পেইনের ডেটা পর্যালোচনা করা হচ্ছে...' : 'Evaluating your metrics...'
+                      : lang === 'bn'
+                        ? 'আপনার অ্যাডের খরচ, ক্লিক ও অর্ডার সংখ্যা দিয়ে বিশ্লেষণ বাটনে ক্লিক করুন।'
+                        : 'Enter your spend, clicks, and conversions to receive an actionable audit.'}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         ) : (
@@ -258,7 +465,7 @@ export function EcommerceHub({ lang, accent, onRequireLogin, onQuotaChange }: Ec
                     min="0"
                     value={f.val}
                     onChange={(e) => f.set(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg text-sm font-data bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-lg text-sm font-data bg-neutral-50 dark:bg-[#0e1211] border border-neutral-200 dark:border-neutral-800 outline-none"
                   />
                 </div>
               ))}

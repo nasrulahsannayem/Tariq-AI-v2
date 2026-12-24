@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, Download, LogOut, Sun, Moon, Shield } from 'lucide-react';
+import { X, Copy, Check, Download, LogOut, Sun, Moon, Shield, Brain } from 'lucide-react';
 import type { AccentKey, Lang, QuotaStatus, UserProfile } from '../types';
 import { ACCENTS, type AccentTheme } from '../theme';
 
@@ -18,6 +18,7 @@ interface AccountModalProps {
   onExportChats: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenLogin: () => void;
+  onOpenMemory: () => void;
   onOpenAdmin?: () => void;
 }
 
@@ -36,6 +37,7 @@ export function AccountModal({
   onExportChats,
   onSignOut,
   onOpenLogin,
+  onOpenMemory,
   onOpenAdmin,
 }: AccountModalProps) {
   const [copied, setCopied] = useState(false);
@@ -236,6 +238,16 @@ export function AccountModal({
         {/* User Actions */}
         {user && (
           <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                onClose();
+                onOpenMemory();
+              }}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+            >
+              <Brain size={14} className={accent.text} />
+              <span>{lang === 'bn' ? 'পার্সোনাল মেমরি' : 'Saved Memory'}</span>
+            </button>
             {user.role === 'admin' && onOpenAdmin && (
               <button
                 onClick={() => {

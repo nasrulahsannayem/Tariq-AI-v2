@@ -10,8 +10,8 @@
   }
 
   body {
-    @apply bg-[#f7f7f5] dark:bg-[#0f1312] text-[#17211d] dark:text-[#edf2f0] antialiased;
-    font-family: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
+    @apply bg-[#f8f9f7] dark:bg-[#0e1211] text-[#17211d] dark:text-[#edf2f0] antialiased;
+    font-family: "Plus Jakarta Sans", "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
   }
 
   .font-data {
@@ -21,5 +21,21 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Subtle, refined scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(115, 115, 115, 0.25);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(115, 115, 115, 0.45);
   }
 }

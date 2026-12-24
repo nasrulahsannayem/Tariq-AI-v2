@@ -118,6 +118,8 @@ export function AdminPanel({
         systemPrompt: settings.systemPrompt,
         guestDailyLimit: Number(settings.guestDailyLimit),
         userDailyLimit: Number(settings.userDailyLimit),
+        guestDailyImageLimit: Number(settings.guestDailyImageLimit),
+        userDailyImageLimit: Number(settings.userDailyImageLimit),
         monthlyBudgetMessages: Number(settings.monthlyBudgetMessages),
         maintenanceMode: settings.maintenanceMode,
         noticeBannerBn: settings.noticeBannerBn,
@@ -336,26 +338,28 @@ export function AdminPanel({
                       sub: lang === 'bn' ? `আজ সক্রিয়: ${stats.activeUsersToday}` : `Active today: ${stats.activeUsersToday}`,
                     },
                     {
-                      labelBn: 'আজকের মেসেজ',
-                      labelEn: 'Messages Today',
-                      value: stats.messagesToday,
+                      labelBn: 'আজকের মেসেজ / ছবি',
+                      labelEn: 'Messages / Images Today',
+                      value: `${stats.messagesToday} · ${stats.imagesToday}`,
                       sub: lang === 'bn'
                         ? `গেস্ট: ${stats.guestMessagesToday} · লগইন: ${stats.registeredMessagesToday}`
                         : `Guest: ${stats.guestMessagesToday} · User: ${stats.registeredMessagesToday}`,
                     },
                     {
-                      labelBn: 'মোট মেসেজ',
-                      labelEn: 'All-time Messages',
-                      value: stats.totalMessages,
-                      sub: lang === 'bn' ? `মোট চ্যাট: ${stats.totalChats}` : `Total chats: ${stats.totalChats}`,
+                      labelBn: 'আনুমানিক খরচ',
+                      labelEn: 'Estimated Cost',
+                      value: `$${stats.estimatedCostUsd.toFixed(3)}`,
+                      sub: lang === 'bn'
+                        ? `~৳${Math.round(stats.estimatedCostUsd * 120)} · ${stats.totalEstimatedTokens.toLocaleString()} tokens`
+                        : `~৳${Math.round(stats.estimatedCostUsd * 120)} · ${stats.totalEstimatedTokens.toLocaleString()} tok`,
                     },
                     {
                       labelBn: 'মাসিক বাজেট ব্যবহার',
                       labelEn: 'Monthly Budget Used',
                       value: `${stats.monthlyMessagesUsed}/${stats.monthlyBudgetMessages}`,
-                      sub: stats.gatewayConfigured
-                        ? lang === 'bn' ? 'গেটওয়ে কনফিগার করা আছে' : 'Gateway configured'
-                        : lang === 'bn' ? 'গেটওয়ে কী সেট হয়নি' : 'Gateway key missing',
+                      sub: stats.geminiConfigured || stats.gatewayConfigured
+                        ? lang === 'bn' ? 'এআই ইঞ্জিন প্রস্তুত' : 'AI engine active'
+                        : lang === 'bn' ? 'কী কনফিগার হয়নি' : 'Key missing',
                     },
                   ].map((kpi, idx) => (
                     <div
@@ -379,7 +383,7 @@ export function AdminPanel({
                         {lang === 'bn' ? 'গত ৭ দিনের মেসেজ সংখ্যা' : 'Messages (Last 7 Days)'}
                       </h2>
                       <span className="text-xs text-neutral-500 dark:text-neutral-400 font-data">
-                        ~{stats.totalEstimatedTokens.toLocaleString()} tokens est.
+                        ~{stats.totalEstimatedTokens.toLocaleString()} tokens · {stats.totalChats} chats
                       </span>
                     </div>
 
@@ -408,7 +412,7 @@ export function AdminPanel({
                   {/* Model usage breakdown */}
                   <div className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 p-5 space-y-4">
                     <h2 className="text-sm font-semibold">
-                      {lang === 'bn' ? 'মডেল অনুযায়ী ব্যবহার' : 'Usage by Model'}
+                      {lang === 'bn' ? 'মডেল অনুযায়ী ব্যবহার ও খরচ' : 'Usage & Cost by Model'}
                     </h2>
                     {stats.modelBreakdown.length === 0 ? (
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 py-8 text-center">
@@ -417,8 +421,13 @@ export function AdminPanel({
                     ) : (
                       <div className="space-y-3">
                         {stats.modelBreakdown.map((m) => (
-                          <div key={m.model} className="flex items-center justify-between gap-3 text-xs">
-                            <span className="font-data truncate">{m.model}</span>
+                          <div key={m.model} className="flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-data truncate">{m.model}</p>
+                              <p className="text-[10.5px] font-data text-neutral-500 dark:text-neutral-400">
+                                {m.tokens.toLocaleString()} tok · ${m.estimatedCostUsd.toFixed(4)}
+                              </p>
+                            </div>
                             <span className="font-data font-semibold shrink-0">{m.count}</span>
                           </div>
                         ))}
@@ -601,6 +610,32 @@ export function AdminPanel({
                       max={8192}
                       value={settings.maxTokens}
                       onChange={(e) => setSettings({ ...settings, maxTokens: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2 rounded-lg text-sm font-data bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                      {lang === 'bn' ? 'গেস্ট ছবি / দিন' : 'Guest Images / Day'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={settings.guestDailyImageLimit}
+                      onChange={(e) => setSettings({ ...settings, guestDailyImageLimit: Number(e.target.value) })}
+                      className="w-full px-3.5 py-2 rounded-lg text-sm font-data bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                      {lang === 'bn' ? 'ইউজার ছবি / দিন' : 'User Images / Day'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={settings.userDailyImageLimit}
+                      onChange={(e) => setSettings({ ...settings, userDailyImageLimit: Number(e.target.value) })}
                       className="w-full px-3.5 py-2 rounded-lg text-sm font-data bg-neutral-50 dark:bg-[#0f1312] border border-neutral-200 dark:border-neutral-800 outline-none"
                     />
                   </div>
@@ -912,11 +947,17 @@ export function AdminPanel({
                 <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
                   {([
                     { key: 'allowGuestChat', bn: 'গেস্ট ফ্রি চ্যাট চালু', en: 'Allow Guest Free Messages', desc: 'Visitors get free daily messages before Google sign-in.' },
-                    { key: 'ecommerceHub', bn: 'ই-কমার্স হাব দেখাও', en: 'Show E-Commerce Hub', desc: 'Product Kit Generator & Profit Calculator tab.' },
-                    { key: 'skillsLibrary', bn: 'স্কিল লাইব্রেরি দেখাও', en: 'Show Skills Library', desc: 'Preset workflow cards managed from this console.' },
-                    { key: 'voiceTyping', bn: 'ভয়েস টাইপিং চালু', en: 'Enable Voice Typing', desc: 'Browser speech-to-text microphone button.' },
-                    { key: 'proModeEnabled', bn: 'প্রো মোড সুইচ চালু', en: 'Allow Pro Mode Selector', desc: 'Lets users switch Auto / Fast / Deep routing.' },
-                    { key: 'defaultEasyMode', bn: 'ডিফল্ট সহজ মোড', en: 'Default to Easy Mode', desc: 'Hides model names and technical labels initially.' },
+                    { key: 'webSearch', bn: 'সোর্সসহ ওয়েব সার্চ চালু', en: 'Web Search Grounding', desc: 'Live web answers with clickable source citation cards.' },
+                    { key: 'deepResearch', bn: 'ডিপ রিসার্চ রিপোর্ট চালু', en: 'Deep Research Mode', desc: 'Multi-section structured research report workflow.' },
+                    { key: 'imageGeneration', bn: 'ছবি তৈরি চালু (সীমাসহ)', en: 'Image Generation', desc: 'Text-to-image tool with daily guest and user limits.' },
+                    { key: 'artifactsCanvas', bn: 'আর্টিফ্যাক্ট / কোড ক্যানভাস', en: 'Artifacts & Code Canvas', desc: 'Side-by-side live HTML/SVG preview and JS sandbox.' },
+                    { key: 'compareMode', bn: 'পাশাপাশি তুলনা মোড', en: 'Side-by-Side Compare', desc: 'Compare Fast and Deep responses in parallel columns.' },
+                    { key: 'ecommerceHub', bn: 'ই-কমার্স ও অ্যাড হাব দেখাও', en: 'Show E-Commerce & Ads Hub', desc: 'Product Kit, Profit Calculator, and FB/Google/TikTok Ad Analyzer.' },
+                    { key: 'skillsLibrary', bn: 'এজেন্ট ও স্কিল লাইব্রেরি', en: 'Show Agents & Skills Library', desc: 'Preset assistants and personal custom agent builder.' },
+                    { key: 'mcpHub', bn: 'MCP ও টুলস হাব দেখাও', en: 'Show MCP & Tools Hub', desc: 'Built-in tool directory and external MCP connector registry.' },
+                    { key: 'voiceTyping', bn: 'ভয়েস টাইপিং চালু', en: 'Enable Voice Typing', desc: 'Browser speech-to-text microphone button and TTS playback.' },
+                    { key: 'proModeEnabled', bn: 'মডেল রাউটার সুইচ চালু', en: 'Allow Model Router Selector', desc: 'Lets users switch Auto / Fast / Deep / Search / Research.' },
+                    { key: 'defaultEasyMode', bn: 'ডিফল্ট সহজ মোড', en: 'Default to Easy Mode', desc: 'Starts new visitors with Auto Smart Routing.' },
                   ] as Array<{ key: keyof AppFeatures; bn: string; en: string; desc: string }>).map((item) => (
                     <label
                       key={item.key}
