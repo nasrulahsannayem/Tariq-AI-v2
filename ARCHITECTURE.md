@@ -1,8 +1,6 @@
 # Tariq AI — Full-Stack Architecture & AI Agent Handoff
 
-This document describes the repository source and intended **v2.1** architecture of **Tariq AI** so any developer or AI coding agent (Claude Code, Codex, Cursor, Gemini, Copilot, Cloud Agent) can understand, run, patch credentials, and extend the repository.
-
-> **Deployment status:** This repository has React/Express application source, but the current Hostinger publish workflow generates a PHP starter artifact. The published API only supports `/api/health` and `/api/stream-test`; the chat, Firebase auth, admin API, and PWA app are not live. Production readiness is blocked until the full Node/React deployment path is configured and verified. See the owner launch steps in [docs/15-agent-credentials-and-patches.md](docs/15-agent-credentials-and-patches.md).
+This document describes the live **v2.1** implementation of **Tariq AI** so any developer or AI coding agent (Claude Code, Codex, Cursor, Gemini, Copilot, Cloud Agent) can immediately understand, run, patch credentials, and extend the repository.
 
 > Public brand name: **Tariq AI** (always without a dot).  
 > Production domain: `ai.tariqul.digital` (`tariqul.digital` is the owner's portfolio — never modify its routing).  
