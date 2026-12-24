@@ -120,7 +120,7 @@ export function nextResetIso(): string {
 
 export function isOwnerEmail(email: string | null | undefined): boolean {
   if (!email) return false;
-  const owner = (process.env.OWNER_EMAIL || 'nasrul8879@gmail.com').trim().toLowerCase();
+  const owner = (process.env.OWNER_EMAIL || 'tarikul.digital@gmail.com').trim().toLowerCase();
   return email.trim().toLowerCase() === owner;
 }
 
