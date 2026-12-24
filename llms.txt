@@ -1,6 +1,6 @@
 # Tariq AI
 
-> A free, Bangla-first AI chatbot and installable PWA at `ai.tariqul.digital`. Status: **v2.1 implemented and verified** (React 19 + Vite 6 + Tailwind CSS v4 + `vite-plugin-pwa` + Express 5 + TypeScript + Firebase Auth + Cloud Firestore + PostgreSQL DDL reference).
+> Tariq AI is a free, Bangla-first chatbot project for `ai.tariqul.digital`. The repository contains React/Vite and Express source, but the current Hostinger publish workflow releases only a PHP starter API. Chat, Firebase auth, admin routes, and the PWA are not live; production readiness is blocked pending a verified Node/React deployment path. See `docs/15-agent-credentials-and-patches.md` for owner launch steps.
 
 Start with **`AGENTS.md`**, then **`ARCHITECTURE.md`**, and for any credential/Firebase/gateway update read **`docs/15-agent-credentials-and-patches.md`**. Detailed product specs in `docs/` are in Bangla. If anything conflicts, `AGENTS.md` wins.
 
