@@ -11,8 +11,8 @@
         "lang": { "type": "string", "enum": ["bn", "en"] },
         "theme": { "type": "string", "enum": ["light", "dark"] },
         "role": { "type": "string", "enum": ["user", "pro", "vip", "admin"] },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" }
       },
       "required": ["uid", "email", "lang", "theme", "createdAt", "updatedAt"]
     },
@@ -26,8 +26,8 @@
         "messageCount": { "type": "integer" },
         "pinned": { "type": "boolean" },
         "folderId": { "type": "string", "maxLength": 128 },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" }
       },
       "required": ["ownerId", "title", "messageCount", "pinned", "createdAt", "updatedAt"]
     },
@@ -39,8 +39,8 @@
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "content": { "type": "string", "minLength": 1, "maxLength": 600 },
         "enabled": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" }
       },
       "required": ["ownerId", "content", "enabled", "createdAt", "updatedAt"]
     },
@@ -53,8 +53,8 @@
         "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
         "snippet": { "type": "string", "maxLength": 600 },
         "status": { "type": "string", "enum": ["open", "resolved"] },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "x-firestoreType": "timestamp" }
       },
       "required": ["reporterId", "reason", "status", "createdAt", "updatedAt"]
     },
@@ -70,6 +70,10 @@
     }
   },
   "firestore": {
+    "/test/connection": {
+      "schema": { "type": "object", "properties": {} },
+      "description": "Public read-only connection probe; clients cannot list or write this document."
+    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user account profile isolated to owner or verified admin."

@@ -1,6 +1,8 @@
 # ২. ব্যাকএন্ড ও অ্যাডমিন প্যানেল (`ai.tariqul.digital`)
 
-ব্যাকএন্ড পুরো সিস্টেমের নিয়ন্ত্রণকেন্দ্র। ব্রাউজার কখনো সরাসরি প্রাইভেট এআই কী বা ক্রেডেনশিয়াল দেখে না। সম্পূর্ণ সিস্টেমটি Node.js 22 + Express 5 এবং React 19 দিয়ে নির্মিত।
+ব্যাকএন্ড পুরো সিস্টেমের নিয়ন্ত্রণকেন্দ্র। ব্রাউজার কখনো সরাসরি প্রাইভেট এআই কী বা ক্রেডেনশিয়াল দেখে না। পূর্ণ অ্যাপের Node.js 22 + Express 5 এবং React 19 সোর্স এই রিপোজিটরিতে আছে।
+
+> **লাইভ অবস্থা:** বর্তমানে `main` থেকে প্রকাশিত Hostinger artifact পূর্ণ Node/React অ্যাপ নয়। `scripts/build-live.sh` PHP starter API (`/api/health`, `/api/stream-test`) ও `web/public/` কপি করে; সেখানে chat, Firebase auth, admin API বা PWA bundle নেই। তাই নিচের Express route ও admin বিবরণ সোর্স কোডের জন্য, লাইভ সাইটে চালু আছে—এমন নিশ্চয়তা নয়। Node backend ও React build-কে production-এ প্রকাশ ও smoke-test না করা পর্যন্ত প্রোডাকশন চালু করবেন না।
 
 ---
 
@@ -60,5 +62,5 @@
 
 - **Firebase ID Token**: ফ্রন্টএন্ডে Google Sign-In সম্পন্ন হলে প্রতিটি রিকোয়েস্টে `Authorization: Bearer <idToken>` পাঠানো হয়। সার্ভার Google Identity Toolkit REST API দিয়ে টোকেন ভেরিফাই করে।
 - **ইউজার আইসোলেশন**: প্রতিটি চ্যাট, ফোল্ডার, মেমরি, নলেজ ডকুমেন্ট, লুকআউট, আইডিয়া বোর্ড ও দোকানের প্রোফাইল ইউজারের ইউনিক `uid`-এর সাথে বাঁধা। কেউ অন্য ইউজারের ডেটা দেখতে বা মুছতে পারে না।
-- **মালিক ও অ্যাডমিন ইমেইল**: `OWNER_EMAIL` (ডিফল্ট `tarikul.digital@gmail.com`) এবং `ADMIN_EMAILS` (কমা দিয়ে আলাদা) ভেরিফায়েড Google লগইনে স্বয়ংক্রিয়ভাবে অ্যাডমিন রোল পায়।
+- **মালিক ও অ্যাডমিন ইমেইল**: `OWNER_EMAIL` (ডিফল্ট `tarikul.digital@gmail.com`) এবং `ADMIN_EMAILS` (কমা দিয়ে আলাদা) ভেরিফায়েড Google লগইনে সার্ভার অ্যাডমিন রোল পায়। Firestore rules-এ owner email থাকে; অন্য Firebase admin-এর জন্য trusted server/Admin SDK দিয়ে `/admins/{uid}` marker প্রয়োজন।
 - **ডেভেলপমেন্ট বাইপাস (`DEV_ADMIN_BYPASS`)**: শুধুমাত্র `NODE_ENV !== 'production'` এবং `DEV_ADMIN_BYPASS=true` সেট থাকলেই `/admin`-এ `Dev Bypass চালু করুন` বাটন কাজ করে। প্রোডাকশনে এটি সম্পূর্ণ নিষ্ক্রিয় থাকে। শেয়ার বা ডিপ্লয়ের আগে `DEV_ADMIN_BYPASS` বন্ধ রাখা আবশ্যক।

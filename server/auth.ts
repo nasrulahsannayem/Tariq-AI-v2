@@ -105,11 +105,9 @@ export function extractBearerToken(req: Request): string | null {
 }
 
 export function resolveGuestId(req: Request): string {
-  const headerId = typeof req.headers['x-guest-id'] === 'string' ? req.headers['x-guest-id'].trim() : '';
-  const safeHeader = /^[a-zA-Z0-9_-]{8,64}$/.test(headerId) ? headerId : '';
-  const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const ua = (req.headers['user-agent'] || '').slice(0, 120);
-  const digest = crypto.createHash('sha256').update(`${ip}|${ua}|${safeHeader}`).digest('hex').slice(0, 24);
+  const digest = crypto.createHash('sha256').update(`${ip}|${ua}`).digest('hex').slice(0, 24);
   return `g_${digest}`;
 }
 
