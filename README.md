@@ -4,7 +4,9 @@
 
 নিজের ডোমেইনে, নিজের নামে চলা একটি ফ্রি, বাংলা-প্রথম এআই চ্যাটবট ও ইনস্টলযোগ্য PWA। ইউজার একটাই শান্ত চ্যাটবক্স দেখবেন। পেছনে ব্যাকএন্ড ঠিক করবে প্রশ্নটা `Fast`, `Deep`, `Web Search`, নাকি `Deep Research` মোডে যাবে — এবং Google Gemini বা কনফিগারকৃত OpenAI-compatible গেটওয়ের মাধ্যমে উত্তর দেবে।
 
-> অবস্থা: **v2.1 লাইভ ও সম্পূর্ণ বিল্ডকৃত** (React 19 + Vite 6 + Tailwind CSS v4 + `vite-plugin-pwa` + Express 5 + TypeScript + Firebase Auth + Cloud Firestore + PostgreSQL DDL প্রস্তুত)।
+> অবস্থা: React 19 + Vite 6 + Tailwind CSS v4 + Express 5 + Firebase Auth-এর পূর্ণ source এই repository-তে আছে; কিন্তু বর্তমান Hostinger deploy শুধু PHP starter API প্রকাশ করে। Chat, auth, admin ও PWA-সহ পূর্ণ app live নয়—production readiness blocked, যতক্ষণ না Node/React deploy path তৈরি ও যাচাই হয়।
+
+নিচের feature তালিকা repository source-এর সক্ষমতা বর্ণনা করে; বর্তমান live site-এ সব ফিচার চালু আছে—এমন দাবি নয়। সুনির্দিষ্ট deploy blocker ও মালিকের পরবর্তী কাজ: [credential ও launch guide](docs/15-agent-credentials-and-patches.md)।
 
 ---
 

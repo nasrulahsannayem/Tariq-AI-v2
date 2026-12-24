@@ -2,6 +2,8 @@
 
 Quick operational rules for any AI coding agent working on **Tariq AI** (`ai.tariqul.digital`). Always read `AGENTS.md` and `docs/15-agent-credentials-and-patches.md` before changing auth, Firebase, credentials, or backend routes.
 
+**Deployment status:** The React/Express application is repository source, but the current Hostinger publish pipeline only packages the PHP starter API and `web/public/`. Do not describe the full chat/auth/admin app as live or production-ready until the Node backend and Vite build are actually deployed and smoke-tested.
+
 ## 1. Golden Rules
 - NEVER commit or push directly to `main` — use `feat/<sector>-<topic>` or `fix/<topic>`.
 - NEVER commit `.env`, API keys, or private credentials. Keep `.env.example` empty placeholders only.

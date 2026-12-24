@@ -12,6 +12,10 @@ A free, Bangla-first AI chatbot and installable PWA on the owner's own domain (`
 
 Owner: **Tarikul Islam** (`tarikul.digital@gmail.com`).
 
+### Current deployment status
+
+The repository contains the intended React/Vite and Express application source, but the current Hostinger publish workflow packages only a PHP starter API and `web/public/`. The published API exposes only `/api/health` and `/api/stream-test`; chat, Firebase auth, admin routes, and the PWA build are not live. Treat production readiness as blocked until a compatible Node/React deployment path is configured and verified.
+
 ---
 
 ## 2. Locked Owner Decisions (Do Not Change Without Asking)
