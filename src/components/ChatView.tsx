@@ -31,6 +31,9 @@ import {
   Code2,
   Megaphone,
   Search,
+  Flag,
+  Wand2,
+  Wrench,
 } from 'lucide-react';
 import type {
   AppFeatures,
@@ -46,6 +49,7 @@ import type {
 } from '../types';
 import type { AccentTheme } from '../theme';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { QuickToolsPanel } from './QuickToolsPanel';
 
 interface SpeechRecognitionLike {
   lang: string;
@@ -93,10 +97,12 @@ interface ChatViewProps {
   onStop: () => void;
   onRegenerate: () => void;
   onFeedback: (msgId: string, feedback: 'up' | 'down') => void;
+  onReportMessage?: (msgId: string, snippet: string) => void;
   onBranchMessage: (msgId: string) => void;
   onOpenArtifact: (artifact: ArtifactItem) => void;
   onOpenLogin: () => void;
   onOpenEcommerce: () => void;
+  onQuotaUpdate?: (q: QuotaStatus) => void;
 }
 
 function readFileAsBase64(file: File): Promise<string> {
@@ -146,17 +152,21 @@ export function ChatView({
   onStop,
   onRegenerate,
   onFeedback,
+  onReportMessage,
   onBranchMessage,
   onOpenArtifact,
   onOpenLogin,
   onOpenEcommerce,
+  onQuotaUpdate,
 }: ChatViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [reportedId, setReportedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
+  const [quickToolsOpen, setQuickToolsOpen] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -502,26 +512,54 @@ export function ChatView({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleTemporary}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${
-            temporaryMode
-              ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-medium'
-              : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-200/70 dark:hover:bg-neutral-800/80'
-          }`}
-          title={lang === 'bn' ? 'টেম্পোরারি চ্যাট (হিস্ট্রিতে সেভ হবে না)' : 'Temporary chat (not saved)'}
-        >
-          <EyeOff size={13} />
-          <span className="hidden sm:inline">{lang === 'bn' ? 'অস্থায়ী' : 'Temp'}</span>
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setQuickToolsOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${
+              quickToolsOpen
+                ? `${accent.soft} ${accent.text} font-medium`
+                : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-200/70 dark:hover:bg-neutral-800/80'
+            }`}
+            title={lang === 'bn' ? 'আবহাওয়া, মুদ্রা ও অনুবাদ টুল' : 'Weather, currency & translate tools'}
+          >
+            <Wrench size={13} />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'টুল' : 'Tools'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTemporary}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer whitespace-nowrap shrink-0 ${
+              temporaryMode
+                ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-900 font-medium'
+                : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-200/70 dark:hover:bg-neutral-800/80'
+            }`}
+            title={lang === 'bn' ? 'টেম্পোরারি চ্যাট (হিস্ট্রিতে সেভ হবে না)' : 'Temporary chat (not saved)'}
+          >
+            <EyeOff size={13} />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'অস্থায়ী' : 'Temp'}</span>
+          </button>
+        </div>
       </div>
+
+      <QuickToolsPanel
+        open={quickToolsOpen}
+        lang={lang}
+        accent={accent}
+        onClose={() => setQuickToolsOpen(false)}
+        onSendToChat={(text) => {
+          setQuickToolsOpen(false);
+          onSend(text);
+        }}
+        onQuotaUpdate={onQuotaUpdate}
+      />
 
       {/* Main Scira-inspired Composer Box */}
       <div
         className={`rounded-2xl bg-white dark:bg-[#161c1a] border border-neutral-300/90 dark:border-neutral-700/80 shadow-sm transition ${accent.ring}`}
       >
-        {/* Scira-inspired Search Scope Strip */}
+        {/* Scira-inspired Search Scope Strip (12 Modes) */}
         {(webSearchEnabled || selectedMode === 'search' || selectedMode === 'research') && !imageGenMode && (
           <div className="flex items-center gap-1 px-3 pt-2.5 overflow-x-auto">
             <span className="text-[11px] text-neutral-400 dark:text-neutral-500 mr-1 whitespace-nowrap shrink-0">
@@ -530,11 +568,17 @@ export function ChatView({
             {(
               [
                 { id: 'web', bn: 'ওয়েব', en: 'Web' },
-                { id: 'reddit', bn: 'Reddit', en: 'Reddit' },
+                { id: 'news', bn: 'খবর', en: 'News' },
                 { id: 'youtube', bn: 'YouTube', en: 'YouTube' },
+                { id: 'reddit', bn: 'Reddit', en: 'Reddit' },
+                { id: 'social', bn: 'সোশ্যাল/X', en: 'Social/X' },
                 { id: 'academic', bn: 'একাডেমিক', en: 'Academic' },
                 { id: 'code', bn: 'কোড', en: 'Code' },
+                { id: 'github', bn: 'GitHub', en: 'GitHub' },
                 { id: 'finance', bn: 'অর্থনীতি', en: 'Finance' },
+                { id: 'crypto', bn: 'ক্রিপ্টো', en: 'Crypto' },
+                { id: 'shopping', bn: 'কেনাকাটা', en: 'Shopping' },
+                { id: 'translate', bn: 'অনুবাদ', en: 'Translate' },
               ] as Array<{ id: SearchScope; bn: string; en: string }>
             ).map((s) => (
               <button
@@ -713,6 +757,25 @@ export function ChatView({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {input.trim().length > 4 && !isStreaming && !imageGenMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  const improved =
+                    lang === 'bn'
+                      ? `${input.trim()}\n\n(সহজ ও গোছানোভাবে ধাপে ধাপে ব্যাখ্যা করো, বাস্তব উদাহরণ ও মূল পয়েন্টসহ।)`
+                      : `${input.trim()}\n\n(Answer clearly in concise structured steps with a practical example.)`;
+                  onInputChange(improved);
+                  textareaRef.current?.focus();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
+                title={lang === 'bn' ? 'প্রশ্নটি আরও ভালো করে সাজান' : 'Refine prompt for better answer'}
+              >
+                <Wand2 size={13} />
+                <span className="hidden sm:inline">{lang === 'bn' ? 'প্রশ্ন গোছান' : 'Refine'}</span>
+              </button>
+            )}
+
             {features.voiceTyping && (
               <button
                 type="button"
@@ -761,8 +824,8 @@ export function ChatView({
               ? 'অস্থায়ী চ্যাট চালু — এই আলোচনা হিস্ট্রিতে জমা হবে না।'
               : 'Temporary mode — this chat will not be saved.'
             : lang === 'bn'
-              ? 'এআই ভুল করতে পারে — গুরুত্বপূর্ণ তথ্য যাচাই করুন।'
-              : 'AI can make mistakes. Verify important details.'}
+              ? 'পাসওয়ার্ড, কার্ড বা এনআইডি নম্বর লিখবেন না · এআই ভুল করতে পারে।'
+              : 'Never share passwords, cards, or IDs · AI can make mistakes.'}
         </span>
         <span className="font-data whitespace-nowrap shrink-0">
           {imageGenMode
@@ -892,40 +955,62 @@ export function ChatView({
                     {/* Assistant message */}
                     {msg.role === 'assistant' && (
                       <>
-                        {/* Compare Mode Side-by-Side */}
+                        {/* Compare Mode Side-by-Side + Synthesized Verdict (docs/03) */}
                         {msg.compareVariants && msg.compareVariants.length > 0 ? (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            {msg.compareVariants.map((variant) => (
-                              <div
-                                key={variant.id}
-                                className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 p-4 space-y-2.5 flex flex-col"
-                              >
-                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200 dark:border-neutral-800">
-                                  <span className="text-xs font-semibold">{variant.label}</span>
-                                  <span className="text-[11px] font-data text-neutral-500 dark:text-neutral-400">
-                                    {variant.model}
-                                    {variant.latencyMs ? ` · ${(variant.latencyMs / 1000).toFixed(1)}s` : ''}
+                          <div className="space-y-3">
+                            {msg.compareSynthesis && (
+                              <div className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-300 dark:border-neutral-700 p-4 space-y-2">
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className={`font-semibold ${accent.text}`}>
+                                    {lang === 'bn' ? 'মিলিয়ে উত্তর (Synthesis)' : 'Combined Summary (Synthesis)'}
+                                  </span>
+                                  <span className="text-[11px] text-neutral-500">
+                                    {lang === 'bn' ? 'মিল ও অমিলের সারসংক্ষেপ' : 'Agreements & differences'}
                                   </span>
                                 </div>
-                                <div className="flex-1 text-sm">
+                                <div className="text-sm">
                                   <MarkdownRenderer
-                                    text={variant.text}
+                                    text={msg.compareSynthesis}
                                     lang={lang}
                                     accent={accent}
                                     onOpenArtifact={features.artifactsCanvas ? onOpenArtifact : undefined}
                                   />
                                 </div>
-                                <div className="pt-2 flex items-center justify-end">
-                                  <button
-                                    onClick={() => handleCopy(variant.id, variant.text)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
-                                  >
-                                    {copiedId === variant.id ? <Check size={12} className={accent.text} /> : <Copy size={12} />}
-                                    <span>{copiedId === variant.id ? (lang === 'bn' ? 'কপি' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
-                                  </button>
-                                </div>
                               </div>
-                            ))}
+                            )}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              {msg.compareVariants.map((variant) => (
+                                <div
+                                  key={variant.id}
+                                  className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 p-4 space-y-2.5 flex flex-col"
+                                >
+                                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200 dark:border-neutral-800">
+                                    <span className="text-xs font-semibold">{variant.label}</span>
+                                    <span className="text-[11px] font-data text-neutral-500 dark:text-neutral-400">
+                                      {variant.model}
+                                      {variant.latencyMs ? ` · ${(variant.latencyMs / 1000).toFixed(1)}s` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="flex-1 text-sm">
+                                    <MarkdownRenderer
+                                      text={variant.text}
+                                      lang={lang}
+                                      accent={accent}
+                                      onOpenArtifact={features.artifactsCanvas ? onOpenArtifact : undefined}
+                                    />
+                                  </div>
+                                  <div className="pt-2 flex items-center justify-end">
+                                    <button
+                                      onClick={() => handleCopy(variant.id, variant.text)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                                    >
+                                      {copiedId === variant.id ? <Check size={12} className={accent.text} /> : <Copy size={12} />}
+                                      <span>{copiedId === variant.id ? (lang === 'bn' ? 'কপি' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         ) : (
                           <>
@@ -942,9 +1027,10 @@ export function ChatView({
                                       href={src.url}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="shrink-0 w-48 p-2.5 rounded-lg bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 transition space-y-1"
+                                      className="shrink-0 w-52 p-2.5 rounded-lg bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 transition space-y-1"
                                     >
                                       <p className="text-xs font-medium line-clamp-2 leading-snug">
+                                        <span className={`font-data mr-1.5 ${accent.text}`}>[{sIdx + 1}]</span>
                                         {src.title}
                                       </p>
                                       <p className="flex items-center gap-1 text-[10.5px] font-data text-neutral-500 dark:text-neutral-400 truncate">
@@ -1109,10 +1195,69 @@ export function ChatView({
                                     </button>
                                   </>
                                 )}
+                                {onReportMessage && (
+                                  <button
+                                    onClick={() => {
+                                      onReportMessage(msg.id, msg.text || msg.generatedImage?.prompt || '');
+                                      setReportedId(msg.id);
+                                      setTimeout(() => setReportedId(null), 2200);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs hover:bg-neutral-200/70 dark:hover:bg-neutral-800 cursor-pointer"
+                                    title={lang === 'bn' ? 'রিপোর্ট করুন' : 'Report response'}
+                                  >
+                                    <Flag size={12} className={reportedId === msg.id ? 'text-amber-600' : ''} />
+                                    <span className="hidden sm:inline">
+                                      {reportedId === msg.id
+                                        ? lang === 'bn' ? 'পাঠানো হয়েছে' : 'Reported'
+                                        : lang === 'bn' ? 'রিপোর্ট' : 'Report'}
+                                    </span>
+                                  </button>
+                                )}
+
+                                {isLastAssistant && !msg.generatedImage && !msg.compareVariants && msg.text && (
+                                  <div className="flex items-center gap-1 pl-1">
+                                    {[
+                                      {
+                                        id: 'simple',
+                                        bn: 'সহজ',
+                                        en: 'Simpler',
+                                        promptBn: 'উপরের উত্তরটি একদম সহজ বাংলায় ৩টি ছোট পয়েন্টে বুঝিয়ে বলো।',
+                                        promptEn: 'Explain the previous answer simply in 3 short bullet points.',
+                                        mode: 'fast' as RouteMode,
+                                      },
+                                      {
+                                        id: 'example',
+                                        bn: 'উদাহরণ',
+                                        en: 'Example',
+                                        promptBn: 'উপরের বিষয়টির ২টি বাস্তব উদাহরণ দাও।',
+                                        promptEn: 'Give 2 practical examples of the previous answer.',
+                                        mode: 'fast' as RouteMode,
+                                      },
+                                      {
+                                        id: 'detail',
+                                        bn: 'বিস্তারিত',
+                                        en: 'Deeper',
+                                        promptBn: 'উপরের উত্তরটি আরও বিস্তারিত, কাঠামোবদ্ধ ও পেশাদারভাবে ব্যাখ্যা করো।',
+                                        promptEn: 'Expand the previous answer with deeper structure and details.',
+                                        mode: 'deep' as RouteMode,
+                                      },
+                                    ].map((chip) => (
+                                      <button
+                                        key={chip.id}
+                                        type="button"
+                                        onClick={() => onSend(lang === 'bn' ? chip.promptBn : chip.promptEn, chip.mode)}
+                                        className="px-2 py-0.5 rounded-md text-[11px] border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
+                                      >
+                                        {lang === 'bn' ? chip.bn : chip.en}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
 
-                              {/* Clean unboxed model & latency attribution */}
+                              {/* Clean unboxed Sary-OS route, model & latency attribution */}
                               <div className="text-[11px] font-data text-neutral-400 dark:text-neutral-500 whitespace-nowrap">
+                                {msg.routeReason ? `${msg.routeReason} · ` : ''}
                                 {msg.model || 'Tariq AI'}
                                 {msg.latencyMs ? ` · ${(msg.latencyMs / 1000).toFixed(1)}s` : ''}
                               </div>

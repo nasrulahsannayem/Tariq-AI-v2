@@ -1,8 +1,32 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
+
+// Load local .env in development only without overriding platform-injected secrets.
+if (process.env.NODE_ENV !== 'production') {
+  try {
+    const envPath = path.resolve(process.cwd(), '.env');
+    if (fs.existsSync(envPath)) {
+      const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const key = line.slice(0, eq).trim();
+        const val = line.slice(eq + 1).trim();
+        if (key && !(key in process.env)) {
+          process.env[key] = val;
+        }
+      }
+    }
+  } catch {
+    // ignore malformed local .env
+  }
+}
 import {
   attachOptionalAuth,
   requireAdmin,
@@ -10,49 +34,72 @@ import {
   type AuthedRequest,
 } from './server/auth.ts';
 import {
+  addKnowledgeDoc,
+  addMessageReport,
+  addUserIdea,
   addUserMemory,
   appendMessagesToChat,
   branchUserChat,
+  buildKnowledgeContext,
   buildMemoryContext,
   createChatShare,
+  createLookout,
   createMcpConnector,
   createSkill,
   createUserChat,
   createUserFolder,
+  deleteKnowledgeDoc,
+  deleteLookout,
   deleteMcpConnector,
   deleteSkill,
+  deleteUserAccountData,
   deleteUserChat,
   deleteUserFolder,
+  deleteUserIdea,
   deleteUserMemory,
+  exportUsageLedgerCsv,
   exportUserChats,
   getAdminOverviewStats,
   getAdminSettings,
+  getLookoutById,
   getPublicConfig,
   getQuotaStatusForGuest,
   getQuotaStatusForUser,
   getResolvedGatewayConfig,
   getSharedSnapshot,
+  getShopProfile,
   getSkillById,
   getUserChat,
+  importUserChats,
   isSafeExternalUrl,
   listAllSkills,
   listAllUsers,
+  listKnowledgeDocs,
+  listLookouts,
   listMcpConnectors,
+  listMessageReports,
   listUserChats,
   listUserFolders,
+  listUserIdeas,
   listUserMemories,
+  recordLookoutRun,
   recordUsageLog,
   refundImageQuota,
   refundQuota,
   reserveImageQuota,
   reserveQuota,
+  resolveMessageReport,
   revokeChatShare,
+  saveShopProfile,
   setMessageFeedback,
   updateAdminSettings,
+  updateKnowledgeDoc,
+  updateLookout,
   updateMcpConnector,
   updateSkill,
   updateUserAdminFields,
   updateUserChatMeta,
+  updateUserIdea,
   updateUserMemory,
 } from './server/store.ts';
 import {
@@ -72,16 +119,24 @@ function sanitizeMode(input: unknown): RouteMode {
   return 'auto';
 }
 
+const ALLOWED_SEARCH_SCOPES = new Set<SearchScope>([
+  'web',
+  'reddit',
+  'youtube',
+  'academic',
+  'code',
+  'finance',
+  'news',
+  'github',
+  'social',
+  'shopping',
+  'crypto',
+  'translate',
+]);
+
 function sanitizeSearchScope(input: unknown): SearchScope {
-  if (
-    input === 'reddit' ||
-    input === 'youtube' ||
-    input === 'academic' ||
-    input === 'code' ||
-    input === 'finance' ||
-    input === 'web'
-  ) {
-    return input;
+  if (typeof input === 'string' && ALLOWED_SEARCH_SCOPES.has(input as SearchScope)) {
+    return input as SearchScope;
   }
   return 'web';
 }
@@ -152,6 +207,14 @@ async function startServer() {
     });
   });
 
+  app.get('/api/stream-test', (_req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.write(`data: ${JSON.stringify({ type: 'ok', message: 'SSE streaming active' })}\n\n`);
+    res.end();
+  });
+
   app.get('/api/me', requireAuth, (req: AuthedRequest, res) => {
     const user = req.user!;
     res.setHeader('Cache-Control', 'no-store');
@@ -160,6 +223,87 @@ async function startServer() {
       quota: getQuotaStatusForUser(user),
       isAdmin: user.role === 'admin',
     });
+  });
+
+  app.delete('/api/me', requireAuth, (req: AuthedRequest, res) => {
+    const uid = req.user!.uid;
+    deleteUserAccountData(uid);
+    res.json({ deleted: true });
+  });
+
+  // --- Idea Machine Saved Board (docs/11-growth-ideas.md) ---
+  app.get('/api/ideas', requireAuth, (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ideas: listUserIdeas(req.user!.uid) });
+  });
+
+  app.post('/api/ideas', requireAuth, (req: AuthedRequest, res) => {
+    const result = addUserIdea(req.user!.uid, {
+      title: typeof req.body?.title === 'string' ? req.body.title : '',
+      category: typeof req.body?.category === 'string' ? req.body.category : undefined,
+      audience: typeof req.body?.audience === 'string' ? req.body.audience : undefined,
+      budget: typeof req.body?.budget === 'string' ? req.body.budget : undefined,
+      details: typeof req.body?.details === 'string' ? req.body.details : undefined,
+    });
+    if (result.error) {
+      res.status(400).json({ error: { code: 'invalid_idea', message: result.error } });
+      return;
+    }
+    res.status(201).json({ idea: result.idea });
+  });
+
+  app.patch('/api/ideas/:id', requireAuth, (req: AuthedRequest, res) => {
+    const updated = updateUserIdea(req.user!.uid, String(req.params.id || ''), {
+      status: req.body?.status,
+      title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+      details: typeof req.body?.details === 'string' ? req.body.details : undefined,
+    });
+    if (!updated) {
+      res.status(404).json({ error: { code: 'not_found', message: 'আইডিয়া পাওয়া যায়নি।' } });
+      return;
+    }
+    res.json({ idea: updated });
+  });
+
+  app.delete('/api/ideas/:id', requireAuth, (req: AuthedRequest, res) => {
+    const ok = deleteUserIdea(req.user!.uid, String(req.params.id || ''));
+    if (!ok) {
+      res.status(404).json({ error: { code: 'not_found', message: 'আইডিয়া পাওয়া যায়নি।' } });
+      return;
+    }
+    res.json({ deleted: true });
+  });
+
+  // --- Shop Profile (docs/12-ecommerce-hub.md) ---
+  app.get('/api/shop-profile', requireAuth, (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ profile: getShopProfile(req.user!.uid) });
+  });
+
+  app.put('/api/shop-profile', requireAuth, (req: AuthedRequest, res) => {
+    const profile = saveShopProfile(req.user!.uid, {
+      shopName: typeof req.body?.shopName === 'string' ? req.body.shopName : '',
+      category: typeof req.body?.category === 'string' ? req.body.category : '',
+      deliveryCharge: typeof req.body?.deliveryCharge === 'string' ? req.body.deliveryCharge : '',
+      returnPolicy: typeof req.body?.returnPolicy === 'string' ? req.body.returnPolicy : '',
+      tone: req.body?.tone,
+    });
+    res.json({ profile });
+  });
+
+  // --- Message Safety Report (docs/06 & docs/09) ---
+  app.post('/api/reports', attachOptionalAuth, (req: AuthedRequest, res) => {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+    const snippet = typeof req.body?.snippet === 'string' ? req.body.snippet : '';
+    const report = addMessageReport({
+      reporterUid: req.user?.uid || null,
+      reporterEmail: req.user?.email || null,
+      chatId: typeof req.body?.chatId === 'string' ? req.body.chatId : null,
+      messageId: typeof req.body?.messageId === 'string' ? req.body.messageId : null,
+      reason,
+      snippet,
+    });
+    res.status(201).json({ report });
   });
 
   // --- Shared Chat Read-Only Public Snapshot ---
@@ -240,6 +384,148 @@ async function startServer() {
     res.json({ deleted: true });
   });
 
+  // --- Document Knowledge Base ---
+  app.get('/api/knowledge', requireAuth, (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ docs: listKnowledgeDocs(req.user!.uid) });
+  });
+
+  app.post('/api/knowledge', requireAuth, (req: AuthedRequest, res) => {
+    const result = addKnowledgeDoc(req.user!.uid, {
+      title: typeof req.body?.title === 'string' ? req.body.title : '',
+      content: typeof req.body?.content === 'string' ? req.body.content : '',
+      fileName: typeof req.body?.fileName === 'string' ? req.body.fileName : undefined,
+    });
+    if (result.error) {
+      res.status(400).json({ error: { code: 'invalid_doc', message: result.error } });
+      return;
+    }
+    res.status(201).json({ doc: result.doc });
+  });
+
+  app.patch('/api/knowledge/:id', requireAuth, (req: AuthedRequest, res) => {
+    const doc = updateKnowledgeDoc(req.user!.uid, String(req.params.id || ''), {
+      title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+      content: typeof req.body?.content === 'string' ? req.body.content : undefined,
+      enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : undefined,
+    });
+    if (!doc) {
+      res.status(404).json({ error: { code: 'not_found', message: 'ডকুমেন্ট পাওয়া যায়নি।' } });
+      return;
+    }
+    res.json({ doc });
+  });
+
+  app.delete('/api/knowledge/:id', requireAuth, (req: AuthedRequest, res) => {
+    const ok = deleteKnowledgeDoc(req.user!.uid, String(req.params.id || ''));
+    if (!ok) {
+      res.status(404).json({ error: { code: 'not_found', message: 'ডকুমেন্ট পাওয়া যায়নি।' } });
+      return;
+    }
+    res.json({ deleted: true });
+  });
+
+  // --- Scheduled Lookouts (Scira Lookouts) ---
+  app.get('/api/lookouts', requireAuth, (req: AuthedRequest, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ lookouts: listLookouts(req.user!.uid) });
+  });
+
+  app.post('/api/lookouts', requireAuth, (req: AuthedRequest, res) => {
+    const result = createLookout(req.user!.uid, {
+      topic: typeof req.body?.topic === 'string' ? req.body.topic : '',
+      scope: sanitizeSearchScope(req.body?.scope),
+      frequency: req.body?.frequency === 'weekly' ? 'weekly' : 'daily',
+    });
+    if (result.error) {
+      res.status(400).json({ error: { code: 'invalid_lookout', message: result.error } });
+      return;
+    }
+    res.status(201).json({ lookout: result.lookout });
+  });
+
+  app.patch('/api/lookouts/:id', requireAuth, (req: AuthedRequest, res) => {
+    const lookout = updateLookout(req.user!.uid, String(req.params.id || ''), {
+      topic: typeof req.body?.topic === 'string' ? req.body.topic : undefined,
+      scope: req.body?.scope ? sanitizeSearchScope(req.body.scope) : undefined,
+      frequency: req.body?.frequency === 'daily' || req.body?.frequency === 'weekly' ? req.body.frequency : undefined,
+      enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : undefined,
+    });
+    if (!lookout) {
+      res.status(404).json({ error: { code: 'not_found', message: 'লুকআউট পাওয়া যায়নি।' } });
+      return;
+    }
+    res.json({ lookout });
+  });
+
+  app.delete('/api/lookouts/:id', requireAuth, (req: AuthedRequest, res) => {
+    const ok = deleteLookout(req.user!.uid, String(req.params.id || ''));
+    if (!ok) {
+      res.status(404).json({ error: { code: 'not_found', message: 'লুকআউট পাওয়া যায়নি।' } });
+      return;
+    }
+    res.json({ deleted: true });
+  });
+
+  app.post('/api/lookouts/:id/run', requireAuth, async (req: AuthedRequest, res) => {
+    const item = getLookoutById(req.user!.uid, String(req.params.id || ''));
+    if (!item) {
+      res.status(404).json({ error: { code: 'not_found', message: 'লুকআউট পাওয়া যায়নি।' } });
+      return;
+    }
+    const reservation = reserveQuota({ user: req.user, guestId: req.guestId });
+    if (!reservation.allowed) {
+      res.status(429).json({
+        error: { code: reservation.code, message: 'আজকের মেসেজ লিমিট শেষ হয়েছে।' },
+        quota: reservation.quota,
+      });
+      return;
+    }
+    const start = Date.now();
+    const gw = getResolvedGatewayConfig();
+    const sys = buildSystemInstruction(
+      gw.systemPrompt,
+      'search',
+      'You are running a scheduled Lookout briefing. Give a concise, up-to-date summary in simple Bangla (or English if the topic is in English) with bullet highlights and verifiable source references.',
+      undefined,
+      item.scope
+    );
+    const out = await runStreamingAi({
+      message: `Provide a fresh update briefing on this tracked topic: ${item.topic}`,
+      history: [],
+      mode: 'search',
+      systemInstruction: sys,
+      webSearch: true,
+      searchScope: item.scope,
+      onChunk: () => {},
+    });
+    if (!out.ok || !out.fullReply) {
+      const refunded = refundQuota({ user: req.user, guestId: req.guestId });
+      res.status(503).json({
+        error: { code: 'run_failed', message: out.errorMessage || 'আপডেট আনা যায়নি।' },
+        quota: refunded,
+      });
+      return;
+    }
+    const latencyMs = Date.now() - start;
+    recordUsageLog({
+      actorType: 'user',
+      actorId: req.user!.uid,
+      kind: 'chat',
+      mode: 'search',
+      model: out.usedModel,
+      estimatedTokens: estimateTokens(item.topic) + estimateTokens(out.fullReply),
+      latencyMs,
+    });
+    const updated = recordLookoutRun(req.user!.uid, item.id, {
+      summary: out.fullReply,
+      model: out.usedModel,
+      sources: out.sources,
+      latencyMs,
+    });
+    res.json({ lookout: updated, quota: reservation.quota });
+  });
+
   // --- MCP Connectors (Read public list) ---
   app.get('/api/mcp', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -259,6 +545,20 @@ async function startServer() {
       userId: req.user!.uid,
       chats: exportUserChats(req.user!.uid),
     });
+  });
+
+  app.post('/api/chats/import', requireAuth, (req: AuthedRequest, res) => {
+    const result = importUserChats(req.user!.uid, req.body?.data);
+    if (result.importedCount === 0) {
+      res.status(400).json({
+        error: {
+          code: 'invalid_import',
+          message: 'বৈধ Tariq AI বা ChatGPT JSON ফাইল নির্বাচন করুন।',
+        },
+      });
+      return;
+    }
+    res.status(201).json(result);
   });
 
   app.get('/api/chats/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -405,7 +705,7 @@ async function startServer() {
     const gw = getResolvedGatewayConfig();
     const skill = agentId ? getSkillById(agentId) : undefined;
     const effectiveAgentPrompt = skill?.systemPrompt || rawCustomAgentPrompt || undefined;
-    const memoryContext = buildMemoryContext(req.user?.uid);
+    const memoryContext = buildMemoryContext(req.user?.uid) + buildKnowledgeContext(req.user?.uid);
     const systemInstruction = buildSystemInstruction(
       gw.systemPrompt,
       mode,
@@ -445,8 +745,8 @@ async function startServer() {
       webSearch,
       searchScope: webSearch ? searchScope : undefined,
       signal: abortController.signal,
-      onMeta: (model) => {
-        sendEvent({ type: 'meta', model, mode, quota: reservation.quota });
+      onMeta: (model, routedTier, routeReason) => {
+        sendEvent({ type: 'meta', model, mode, routedTier, routeReason, quota: reservation.quota });
       },
       onChunk: (text) => {
         sendEvent({ type: 'chunk', text });
@@ -507,6 +807,8 @@ async function startServer() {
         text: result.fullReply,
         model: result.usedModel,
         mode,
+        routedTier: result.routedTier,
+        routeReason: result.routeReason,
         latencyMs,
         sources: sources.length > 0 ? sources : undefined,
         isResearchReport: mode === 'research',
@@ -520,6 +822,8 @@ async function startServer() {
     sendEvent({
       type: 'done',
       model: result.usedModel,
+      routedTier: result.routedTier,
+      routeReason: result.routeReason,
       latencyMs,
       sources,
       chatId: savedChatId,
@@ -556,7 +860,7 @@ async function startServer() {
     }
 
     const gw = getResolvedGatewayConfig();
-    const memoryContext = buildMemoryContext(req.user?.uid);
+    const memoryContext = buildMemoryContext(req.user?.uid) + buildKnowledgeContext(req.user?.uid);
 
     const runVariant = async (id: string, label: string, mode: 'fast' | 'deep'): Promise<CompareVariant> => {
       const start = Date.now();
@@ -588,7 +892,29 @@ async function startServer() {
     ]);
 
     const variants = [fastVar, deepVar];
-    const totalTokens = estimateTokens(rawMessage) * 2 + estimateTokens(fastVar.text) + estimateTokens(deepVar.text);
+    let compareSynthesis = '';
+    const hasBangla = /[\u0980-\u09FF]/.test(rawMessage);
+    if (fastVar.text && deepVar.text) {
+      const synthPrompt = hasBangla
+        ? `নিচে একই প্রশ্নের দুটি AI উত্তর দেওয়া হলো। নিজে থেকে নতুন তথ্য যোগ না করে সংক্ষেপে ৩-৪ বুলেট পয়েন্টে লিখে দাও: (১) দুই উত্তরে কোন পয়েন্টে মিল আছে, (২) কোথায় ভিন্নতা বা বাড়তি তথ্য আছে। শেষে লিখবে "নোট: এটি ১০০% যাচাইকৃত নয়, গুরুত্বপূর্ণ তথ্য নিজে যাচাই করুন।"\n\nপ্রশ্ন: ${rawMessage}\n\nউত্তর ১ (Fast):\n${fastVar.text.slice(0, 1200)}\n\nউত্তর ২ (Deep):\n${deepVar.text.slice(0, 1400)}`
+        : `Below are two AI responses to the same question. Without inventing new facts, summarize in 3-4 brief bullets: (1) where both agree, (2) where they differ or add extra detail. End with "Note: Not 100% verified — check critical facts independently."\n\nQuestion: ${rawMessage}\n\nResponse 1 (Fast):\n${fastVar.text.slice(0, 1200)}\n\nResponse 2 (Deep):\n${deepVar.text.slice(0, 1400)}`;
+      const synthOut = await runStreamingAi({
+        message: synthPrompt,
+        history: [],
+        mode: 'fast',
+        systemInstruction: buildSystemInstruction(gw.systemPrompt, 'fast'),
+        onChunk: () => {},
+      });
+      if (synthOut.ok && synthOut.fullReply) {
+        compareSynthesis = synthOut.fullReply;
+      }
+    }
+
+    const totalTokens =
+      estimateTokens(rawMessage) * 2 +
+      estimateTokens(fastVar.text) +
+      estimateTokens(deepVar.text) +
+      estimateTokens(compareSynthesis);
     recordUsageLog({
       actorType: req.user ? 'user' : 'guest',
       actorId: req.user ? req.user.uid : req.guestId || 'anon',
@@ -617,6 +943,7 @@ async function startServer() {
         model: 'Compare (Fast vs Deep)',
         mode: 'deep',
         compareVariants: variants,
+        compareSynthesis: compareSynthesis || undefined,
         createdAt: now,
       };
       const saved = appendMessagesToChat(req.user.uid, chatId, userMsg, assistantMsg);
@@ -625,6 +952,7 @@ async function startServer() {
 
     res.json({
       variants,
+      compareSynthesis: compareSynthesis || undefined,
       chatId: savedChatId,
       messageId: assistantMsgId,
       quota: reservation.quota,
@@ -863,6 +1191,187 @@ async function startServer() {
       return;
     }
     res.json({ deleted: true });
+  });
+
+  app.get('/api/admin/reports', requireAuth, requireAdmin, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ reports: listMessageReports() });
+  });
+
+  app.patch('/api/admin/reports/:id', requireAuth, requireAdmin, (req, res) => {
+    const status = req.body?.status === 'resolved' ? 'resolved' : 'open';
+    const updated = resolveMessageReport(String(req.params.id || ''), status);
+    if (!updated) {
+      res.status(404).json({ error: { code: 'not_found', message: 'Report not found.' } });
+      return;
+    }
+    res.json({ report: updated });
+  });
+
+  app.get('/api/admin/ledger/export', requireAuth, requireAdmin, (_req, res) => {
+    const csv = exportUsageLedgerCsv();
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="tariq-ai-usage-ledger.csv"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(csv);
+  });
+
+  // --- Scira-style Quick Tools Proxy ---
+  app.get('/api/tools/weather', async (req, res) => {
+    const city = String(req.query.city || 'Dhaka').trim().slice(0, 80);
+    if (!city) {
+      res.status(400).json({ error: { code: 'invalid_city', message: 'City name is required.' } });
+      return;
+    }
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 7000);
+    try {
+      const geoRes = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`,
+        { signal: ac.signal }
+      );
+      if (!geoRes.ok) throw new Error('Geocoding failed');
+      const geoData = (await geoRes.json()) as {
+        results?: Array<{ name: string; country?: string; latitude: number; longitude: number }>;
+      };
+      const loc = geoData.results?.[0];
+      if (!loc) {
+        res.status(404).json({ error: { code: 'city_not_found', message: 'শহরটি খুঁজে পাওয়া যায়নি।' } });
+        return;
+      }
+      const wRes = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto`,
+        { signal: ac.signal }
+      );
+      if (!wRes.ok) throw new Error('Weather fetch failed');
+      const wData = (await wRes.json()) as {
+        current?: {
+          temperature_2m?: number;
+          relative_humidity_2m?: number;
+          wind_speed_10m?: number;
+          weather_code?: number;
+        };
+      };
+      res.json({
+        weather: {
+          city: loc.name,
+          country: loc.country || '',
+          temperatureC: wData.current?.temperature_2m ?? null,
+          humidity: wData.current?.relative_humidity_2m ?? null,
+          windKmh: wData.current?.wind_speed_10m ?? null,
+          weatherCode: wData.current?.weather_code ?? 0,
+        },
+      });
+    } catch {
+      res.status(503).json({
+        error: { code: 'weather_unavailable', message: 'এই মুহূর্তে আবহাওয়ার তথ্য আনা যাচ্ছে না। একটু পর চেষ্টা করুন।' },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  app.get('/api/tools/currency', async (req, res) => {
+    const allowed = new Set(['USD', 'BDT', 'EUR', 'GBP', 'SAR', 'AED', 'INR', 'MYR', 'SGD', 'CAD']);
+    const from = String(req.query.from || 'USD').toUpperCase().trim();
+    const to = String(req.query.to || 'BDT').toUpperCase().trim();
+    const amountRaw = Number(req.query.amount ?? 1);
+    if (!allowed.has(from) || !allowed.has(to) || !Number.isFinite(amountRaw) || amountRaw < 0 || amountRaw > 1_000_000_000) {
+      res.status(400).json({ error: { code: 'invalid_currency', message: 'সঠিক মুদ্রা ও পরিমাণ দিন।' } });
+      return;
+    }
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 7000);
+    try {
+      const fxRes = await fetch(`https://open.er-api.com/v6/latest/${encodeURIComponent(from)}`, { signal: ac.signal });
+      if (!fxRes.ok) throw new Error('FX fetch failed');
+      const fxData = (await fxRes.json()) as { result?: string; rates?: Record<string, number>; time_last_update_utc?: string };
+      const rate = fxData.rates?.[to];
+      if (fxData.result !== 'success' || typeof rate !== 'number') {
+        throw new Error('Rate unavailable');
+      }
+      res.json({
+        conversion: {
+          from,
+          to,
+          amount: amountRaw,
+          rate: Number(rate.toFixed(4)),
+          converted: Number((amountRaw * rate).toFixed(2)),
+          updatedAt: fxData.time_last_update_utc || new Date().toISOString(),
+        },
+      });
+    } catch {
+      res.status(503).json({
+        error: { code: 'currency_unavailable', message: 'লাইভ এক্সচেঞ্জ রেট পাওয়া যাচ্ছে না। একটু পর চেষ্টা করুন।' },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  app.post('/api/tools/translate', attachOptionalAuth, async (req: AuthedRequest, res) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const target = req.body?.target === 'en' ? 'en' : 'bn';
+    if (!text || text.length > 1200) {
+      res.status(400).json({ error: { code: 'invalid_text', message: 'অনুবাদের জন্য ১ থেকে ১২০০ অক্ষরের লেখা দিন।' } });
+      return;
+    }
+    const reservation = reserveQuota({ user: req.user, guestId: req.guestId });
+    if (!reservation.allowed) {
+      const code = reservation.code;
+      const status = code === 'login_required' ? 401 : code === 'banned' ? 403 : code === 'maintenance' ? 503 : 429;
+      res.status(status).json({
+        error: { code: code || 'quota_exceeded', message: 'আজকের ফ্রি সীমা শেষ হয়ে গেছে।' },
+        quota: reservation.quota,
+      });
+      return;
+    }
+    const isGuest = !req.user;
+    const actorId = isGuest ? req.guestId : req.user!.uid;
+    const started = Date.now();
+    try {
+      const targetLabel = target === 'bn' ? 'natural, clear Bangla' : 'natural, clear English';
+      const result = await runStreamingAi({
+        message: `Translate the following text into ${targetLabel}. Return ONLY the translated text without quotes or extra commentary:\n\n${text}`,
+        history: [],
+        mode: 'fast',
+        systemInstruction: 'You are a concise, accurate Bangla-English translator.',
+        onChunk: () => {},
+      });
+      if (!result.ok || !result.fullReply) {
+        const refunded = refundQuota({ user: req.user, guestId: req.guestId });
+        res.status(503).json({
+          error: { code: 'translate_failed', message: result.errorMessage || 'অনুবাদ করা যায়নি। একটু পর আবার চেষ্টা করুন।' },
+          quota: refunded,
+        });
+        return;
+      }
+      const latencyMs = Date.now() - started;
+      recordUsageLog({
+        actorType: isGuest ? 'guest' : 'user',
+        actorId,
+        kind: 'chat',
+        mode: 'fast',
+        model: result.usedModel,
+        estimatedTokens: estimateTokens(text + result.fullReply),
+        latencyMs,
+      });
+      res.json({
+        translation: {
+          sourceText: text,
+          target,
+          translatedText: result.fullReply.trim(),
+          model: result.usedModel,
+          latencyMs,
+        },
+        quota: isGuest ? getQuotaStatusForGuest(req.guestId) : getQuotaStatusForUser(req.user!),
+      });
+    } catch {
+      refundQuota({ user: req.user, guestId: req.guestId });
+      res.status(503).json({
+        error: { code: 'translate_failed', message: 'অনুবাদ করা যায়নি। একটু পর আবার চেষ্টা করুন।' },
+      });
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {

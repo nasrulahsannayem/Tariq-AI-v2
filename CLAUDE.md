@@ -1,17 +1,24 @@
 # CLAUDE.md: AI Agent Rules & Workflow
 
-These are the operational guidelines for any AI coding agent working on Tariq AI.
+Quick operational rules for any AI coding agent working on **Tariq AI** (`ai.tariqul.digital`). Always read `AGENTS.md` and `docs/15-agent-credentials-and-patches.md` before changing auth, Firebase, credentials, or backend routes.
 
 ## 1. Golden Rules
-- NEVER commit or push directly to `main`.
-- ALWAYS create a task-specific branch: `feat/<dev>-<topic>` or `fix/<dev>-<topic>` (`a` for backend, `b` for frontend).
-- ALWAYS verify the build and type safety (`npm run build` and `npx tsc --noEmit`) before opening a pull request.
-- Never commit secrets, `.env` files, or raw API keys.
+- NEVER commit or push directly to `main` — use `feat/<sector>-<topic>` or `fix/<topic>`.
+- NEVER commit `.env`, API keys, or private credentials. Keep `.env.example` empty placeholders only.
+- NEVER print or link any unrelated third-party dotted domain variation; public name is always **Tariq AI**.
+- Keep Phase 3 expensive extension hooks (`videoGenHook`, `musicGenHook`, `streamResumeHook`) disabled by default.
+- Talk to the owner (`tarikul.digital@gmail.com`) in **simple Bangla**.
 
-## 2. Architecture & Stack
-- **Stack**: Node.js 22 + Express 5 backend (`server.ts`), React 19 + Vite 5 + Tailwind CSS v4 frontend (`src/`), Firebase Auth, and encrypted server storage.
-- **Main Domain**: `ai.tariqul.digital` (Owner: Tarikul Islam, `tarikul.digital@gmail.com`).
+## 2. Active Architecture
+- **Frontend / PWA**: React 19 + Vite 6 + Tailwind CSS v4 + `vite-plugin-pwa` (`src/`, `vite.config.ts`).
+- **Backend**: Node.js 22 + Express 5 (`server.ts`, `server/auth.ts`, `server/ai.ts`, `server/store.ts`).
+- **Auth & Cloud DB**: Firebase Auth + named Cloud Firestore (`firebase-applet-config.json`, `firebase-blueprint.json`, `firestore.rules`, `src/firestoreSync.ts`).
+- **SQL Reference**: `database/001_tariq_ai_postgres.sql` for external PostgreSQL migration.
 
-## 3. Verification & Testing
-- Run `npm run build` to ensure Vite bundles correctly.
-- Run `npx tsc --noEmit` to verify TypeScript type-checking.
+## 3. Mandatory Verification Before Handover
+```bash
+npx tsc --noEmit
+npx tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck --allowImportingTsExtensions server.ts server/ai.ts server/auth.ts server/store.ts
+npm run build
+```
+Ensure `DEV_ADMIN_BYPASS=false` before sharing or publishing.

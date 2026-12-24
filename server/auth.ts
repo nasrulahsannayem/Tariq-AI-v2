@@ -118,6 +118,23 @@ export interface AuthedRequest extends Request {
   guestId?: string;
 }
 
+function isDevAdminBypassActive(req: Request): boolean {
+  if (process.env.NODE_ENV === 'production') return false;
+  if (process.env.DEV_ADMIN_BYPASS?.trim().toLowerCase() !== 'true') return false;
+  return req.headers['x-dev-admin-bypass'] === '1';
+}
+
+function getDevAdminIdentity(): VerifiedIdentity {
+  const email = (process.env.OWNER_EMAIL || 'tarikul.digital@gmail.com').trim().toLowerCase();
+  return {
+    uid: 'dev-admin-local',
+    email,
+    emailVerified: true,
+    name: 'Tariq AI Dev Admin',
+    photoURL: '',
+  };
+}
+
 export async function attachOptionalAuth(req: AuthedRequest, _res: Response, next: NextFunction): Promise<void> {
   req.guestId = resolveGuestId(req);
   const token = extractBearerToken(req);
@@ -126,6 +143,8 @@ export async function attachOptionalAuth(req: AuthedRequest, _res: Response, nex
     if (identity) {
       req.user = upsertVerifiedUser(identity);
     }
+  } else if (isDevAdminBypassActive(req)) {
+    req.user = upsertVerifiedUser(getDevAdminIdentity());
   }
   next();
 }
@@ -133,6 +152,11 @@ export async function attachOptionalAuth(req: AuthedRequest, _res: Response, nex
 export async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
   const token = extractBearerToken(req);
   if (!token) {
+    if (isDevAdminBypassActive(req)) {
+      req.user = upsertVerifiedUser(getDevAdminIdentity());
+      next();
+      return;
+    }
     res.status(401).json({ error: { code: 'unauthorized', message: 'অনুগ্রহ করে আগে Google দিয়ে লগইন করুন।' } });
     return;
   }

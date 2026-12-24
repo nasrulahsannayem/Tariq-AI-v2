@@ -9,13 +9,22 @@ import type {
   ChatMessage,
   ChatSession,
   ChatSummary,
+  CitationSource,
+  KnowledgeDoc,
+  LookoutItem,
+  LookoutRun,
   McpConnector,
+  MessageReport,
   ModelOption,
   PublicConfig,
   QuotaStatus,
   RouteMode,
+  SavedIdea,
+  SearchScope,
   SharedChatSnapshot,
+  ShopProfile,
   Skill,
+  UserGroup,
   UserMemory,
   UserProfile,
   UserRole,
@@ -70,6 +79,11 @@ interface DatabaseShape {
   folders: Record<string, ChatFolder[]>;
   shares: Record<string, SharedChatSnapshot>;
   memories: Record<string, UserMemory[]>;
+  knowledgeDocs: Record<string, KnowledgeDoc[]>;
+  lookouts: Record<string, LookoutItem[]>;
+  ideas: Record<string, SavedIdea[]>;
+  shopProfiles: Record<string, ShopProfile>;
+  reports: MessageReport[];
   mcpConnectors: McpConnector[];
   skills: Skill[];
   usageLogs: UsageLogEntry[];
@@ -133,8 +147,14 @@ export function nextResetIso(): string {
 
 export function isOwnerEmail(email: string | null | undefined): boolean {
   if (!email) return false;
-  const owner = (process.env.OWNER_EMAIL || 'tarikul.digital@gmail.com').trim().toLowerCase();
-  return email.trim().toLowerCase() === owner;
+  const normalized = email.trim().toLowerCase();
+  const primaryOwner = (process.env.OWNER_EMAIL || 'tarikul.digital@gmail.com').trim().toLowerCase();
+  const extraAdmins = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const allowed = new Set<string>([primaryOwner, 'kitifive14694@gmail.com', ...extraAdmins]);
+  return allowed.has(normalized);
 }
 
 export function isSafeExternalUrl(raw: string): boolean {
@@ -224,6 +244,9 @@ const DEFAULT_FEATURES: AppFeatures = {
   artifactsCanvas: true,
   compareMode: true,
   mcpHub: true,
+  videoGenHook: false,
+  musicGenHook: false,
+  streamResumeHook: false,
 };
 
 const DEFAULT_SKILLS: Skill[] = [
@@ -364,6 +387,51 @@ const DEFAULT_SKILLS: Skill[] = [
     enabled: true,
     sortOrder: 12,
   },
+  {
+    id: 'price-objection',
+    titleBn: 'দাম বেশি? — রিপ্লাই মাস্ক',
+    titleEn: 'Price Objection Closer',
+    descBn: 'ক্রেতা "দাম বেশি" বা "অন্য জায়গায় কম" বললে ভদ্র ও যুক্তিপূর্ণ রিপ্লাই',
+    descEn: 'Polite, value-focused replies when customers push back on price',
+    promptTemplate: 'একজন ক্রেতা বলেছেন পণ্যের দাম বেশি। ভদ্র ও আত্মবিশ্বাসীভাবে পণ্যের মান বুঝিয়ে ৩টি ছোট বাংলা রিপ্লাই লিখে দাও। পণ্য ও দাম: ',
+    systemPrompt: 'You are a respectful Bangladeshi e-commerce sales coach. Respond politely without pushing false scarcity or fake discounts.',
+    category: 'business',
+    enabled: true,
+    sortOrder: 13,
+  },
+  {
+    id: 'customer-followup',
+    titleBn: 'পুরনো ক্রেতা ফলো-আপ',
+    titleEn: 'Customer Follow-up',
+    descBn: 'যারা দাম জেনে অর্ডার করেননি তাদের জন্য মার্জিত ফলো-আপ মেসেজ',
+    descEn: 'Warm, non-spammy follow-up messages for pending inquiries',
+    promptTemplate: 'যে ক্রেতা আগে পণ্যের দাম জেনেছিলেন কিন্তু এখনো অর্ডার করেননি, তার জন্য ২টি ভদ্র বাংলা ফলো-আপ মেসেজ লিখে দাও। পণ্য: ',
+    category: 'marketing',
+    enabled: true,
+    sortOrder: 14,
+  },
+  {
+    id: 'youtube-script',
+    titleBn: 'YouTube ও Reels স্ক্রিপ্ট',
+    titleEn: 'YouTube & Reels Script',
+    descBn: 'প্রথম ৩ সেকেন্ডের হুক, মূল কথা ও CTA সহ ভিডিও স্ক্রিপ্ট',
+    descEn: 'Hook-first short video or YouTube script with clear talking points',
+    promptTemplate: 'একটি ৬০ সেকেন্ডের আকর্ষণীয় Reels/YouTube Shorts স্ক্রিপ্ট (শুরু হুক, মূল ৩ পয়েন্ট ও CTA সহ) লিখে দাও। বিষয়: ',
+    category: 'marketing',
+    enabled: true,
+    sortOrder: 15,
+  },
+  {
+    id: 'job-cv-helper',
+    titleBn: 'CV ও ইন্টারভিউ কোচ',
+    titleEn: 'CV & Interview Coach',
+    descBn: 'কাজের অভিজ্ঞতা সুন্দর করে সাজানো ও সম্ভাব্য ইন্টারভিউ প্রশ্নোত্তর',
+    descEn: 'Polish resume bullet points and practice job interview answers',
+    promptTemplate: 'নিচের পদটির জন্য সম্ভাব্য ৫টি ইন্টারভিউ প্রশ্ন ও ভালো উত্তর এবং ২টি CV বুলেট পয়েন্ট লিখে দাও। পদ/দক্ষতা: ',
+    category: 'learning',
+    enabled: true,
+    sortOrder: 16,
+  },
 ];
 
 const DEFAULT_MCP_CONNECTORS: McpConnector[] = [
@@ -415,6 +483,11 @@ function createDefaultDb(): DatabaseShape {
     folders: {},
     shares: {},
     memories: {},
+    knowledgeDocs: {},
+    lookouts: {},
+    ideas: {},
+    shopProfiles: {},
+    reports: [],
     mcpConnectors: DEFAULT_MCP_CONNECTORS,
     skills: DEFAULT_SKILLS,
     usageLogs: [],
@@ -430,6 +503,29 @@ function loadDb(): DatabaseShape {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseShape>;
       const defaults = createDefaultDb();
+      const existingSkills =
+        Array.isArray(parsed.skills) && parsed.skills.length > 0 ? parsed.skills : [];
+      const skillIds = new Set(existingSkills.map((s) => s.id));
+      let skillsChanged = existingSkills.length === 0;
+      const mergedSkills = [...existingSkills];
+      for (const defSkill of DEFAULT_SKILLS) {
+        if (!skillIds.has(defSkill.id)) {
+          mergedSkills.push(defSkill);
+          skillsChanged = true;
+        }
+      }
+
+      const existingMcp = Array.isArray(parsed.mcpConnectors) ? parsed.mcpConnectors : [];
+      const mcpIds = new Set(existingMcp.map((m) => m.id));
+      let mcpChanged = !Array.isArray(parsed.mcpConnectors);
+      const mergedMcp = [...existingMcp];
+      for (const defMcp of DEFAULT_MCP_CONNECTORS) {
+        if (!mcpIds.has(defMcp.id)) {
+          mergedMcp.push(defMcp);
+          mcpChanged = true;
+        }
+      }
+
       dbCache = {
         settings: {
           ...defaults.settings,
@@ -445,10 +541,18 @@ function loadDb(): DatabaseShape {
         folders: parsed.folders || {},
         shares: parsed.shares || {},
         memories: parsed.memories || {},
-        mcpConnectors: Array.isArray(parsed.mcpConnectors) ? parsed.mcpConnectors : DEFAULT_MCP_CONNECTORS,
-        skills: Array.isArray(parsed.skills) && parsed.skills.length > 0 ? parsed.skills : DEFAULT_SKILLS,
+        knowledgeDocs: parsed.knowledgeDocs || {},
+        lookouts: parsed.lookouts || {},
+        ideas: parsed.ideas || {},
+        shopProfiles: parsed.shopProfiles || {},
+        reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+        mcpConnectors: mergedMcp,
+        skills: mergedSkills,
         usageLogs: Array.isArray(parsed.usageLogs) ? parsed.usageLogs : [],
       };
+      if (skillsChanged || mcpChanged) {
+        persistDb(dbCache);
+      }
       return dbCache;
     }
   } catch (err) {
@@ -709,13 +813,18 @@ export function listAllUsers(): UserProfile[] {
 export function updateUserAdminFields(
   targetUid: string,
   actorUid: string,
-  patch: { role?: unknown; banned?: unknown; dailyLimitOverride?: unknown }
+  patch: { role?: unknown; groupName?: unknown; banned?: unknown; dailyLimitOverride?: unknown }
 ): { user?: UserProfile; error?: string } {
   const db = loadDb();
   const target = db.users[targetUid];
   if (!target) return { error: 'User not found.' };
 
-  if (patch.role === 'user' || patch.role === 'admin') {
+  if (
+    patch.role === 'user' ||
+    patch.role === 'pro' ||
+    patch.role === 'vip' ||
+    patch.role === 'admin'
+  ) {
     if (targetUid === actorUid && patch.role !== 'admin') {
       return { error: 'You cannot remove your own admin role.' };
     }
@@ -723,6 +832,15 @@ export function updateUserAdminFields(
       return { error: 'The primary owner must remain an admin.' };
     }
     target.role = patch.role as UserRole;
+  }
+
+  if (
+    patch.groupName === 'general' ||
+    patch.groupName === 'business' ||
+    patch.groupName === 'developer' ||
+    patch.groupName === 'vip'
+  ) {
+    target.groupName = patch.groupName as UserGroup;
   }
 
   if (typeof patch.banned === 'boolean') {
@@ -1509,4 +1627,472 @@ export function getAdminOverviewStats(): AdminOverviewStats {
       .sort((a, b) => b.count - a.count)
       .slice(0, 8),
   };
+}
+
+function escapeCsvCell(value: unknown): string {
+  const raw = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function exportUsageLedgerCsv(): string {
+  const db = loadDb();
+  const header = ['id', 'date', 'month', 'actorType', 'actorId', 'kind', 'mode', 'model', 'estimatedTokens', 'estimatedCostUsd', 'latencyMs', 'createdAt'];
+  const rows = db.usageLogs.map((log) => [
+    log.id,
+    log.date,
+    log.month,
+    log.actorType,
+    log.actorId,
+    log.kind || 'chat',
+    log.mode,
+    log.model,
+    log.estimatedTokens,
+    estimateCostUsd(log.model, log.estimatedTokens, log.kind).toFixed(6),
+    log.latencyMs,
+    log.createdAt,
+  ]);
+  return [header.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
+}
+
+// --- Document Knowledge Base (Per-User Isolated) ---
+
+export function listKnowledgeDocs(uid: string): KnowledgeDoc[] {
+  const db = loadDb();
+  return [...(db.knowledgeDocs[uid] || [])];
+}
+
+export function addKnowledgeDoc(
+  uid: string,
+  input: { title: string; content: string; fileName?: string }
+): { doc?: KnowledgeDoc; error?: string } {
+  const title = String(input.title || '').trim().slice(0, 120);
+  const content = String(input.content || '').trim().slice(0, 24000);
+  if (!title || !content) {
+    return { error: 'Title and document content are required.' };
+  }
+  const db = loadDb();
+  const list = db.knowledgeDocs[uid] || [];
+  if (list.length >= 25) {
+    return { error: 'Maximum 25 knowledge documents per account.' };
+  }
+  const doc: KnowledgeDoc = {
+    id: `kb-${crypto.randomUUID().slice(0, 10)}`,
+    title,
+    fileName: typeof input.fileName === 'string' ? input.fileName.trim().slice(0, 120) : undefined,
+    content,
+    sizeChars: content.length,
+    enabled: true,
+    createdAt: new Date().toISOString(),
+  };
+  db.knowledgeDocs[uid] = [doc, ...list];
+  persistDb(db);
+  return { doc };
+}
+
+export function updateKnowledgeDoc(
+  uid: string,
+  docId: string,
+  patch: { title?: string; content?: string; enabled?: boolean }
+): KnowledgeDoc | null {
+  const db = loadDb();
+  const list = db.knowledgeDocs[uid] || [];
+  const item = list.find((d) => d.id === docId);
+  if (!item) return null;
+  if (typeof patch.title === 'string' && patch.title.trim()) item.title = patch.title.trim().slice(0, 120);
+  if (typeof patch.content === 'string' && patch.content.trim()) {
+    item.content = patch.content.trim().slice(0, 24000);
+    item.sizeChars = item.content.length;
+  }
+  if (typeof patch.enabled === 'boolean') item.enabled = patch.enabled;
+  persistDb(db);
+  return item;
+}
+
+export function deleteKnowledgeDoc(uid: string, docId: string): boolean {
+  const db = loadDb();
+  const list = db.knowledgeDocs[uid] || [];
+  const next = list.filter((d) => d.id !== docId);
+  if (next.length === list.length) return false;
+  db.knowledgeDocs[uid] = next;
+  persistDb(db);
+  return true;
+}
+
+export function buildKnowledgeContext(uid?: string): string {
+  if (!uid) return '';
+  const db = loadDb();
+  const active = (db.knowledgeDocs[uid] || []).filter((d) => d.enabled);
+  if (active.length === 0) return '';
+  let budget = 6000;
+  const parts: string[] = [];
+  for (const doc of active.slice(0, 8)) {
+    if (budget <= 100) break;
+    const slice = doc.content.slice(0, Math.min(2000, budget));
+    parts.push(`[Document: ${doc.title}]\n${slice}`);
+    budget -= slice.length;
+  }
+  if (parts.length === 0) return '';
+  return `\n\nUser Knowledge Base (use accurately when relevant, never fabricate missing facts):\n${parts.join('\n\n')}`;
+}
+
+// --- Scheduled Lookouts (Scira Lookouts / Recurring Topic Tracking) ---
+
+export function listLookouts(uid: string): LookoutItem[] {
+  const db = loadDb();
+  return [...(db.lookouts[uid] || [])];
+}
+
+export function createLookout(
+  uid: string,
+  input: { topic: string; scope?: SearchScope; frequency?: 'daily' | 'weekly' }
+): { lookout?: LookoutItem; error?: string } {
+  const topic = String(input.topic || '').trim().slice(0, 220);
+  if (!topic) return { error: 'Topic is required.' };
+  const validScopes: SearchScope[] = ['web', 'reddit', 'youtube', 'academic', 'code', 'finance'];
+  const scope = validScopes.includes(input.scope as SearchScope) ? (input.scope as SearchScope) : 'web';
+  const frequency: 'daily' | 'weekly' = input.frequency === 'weekly' ? 'weekly' : 'daily';
+
+  const db = loadDb();
+  const list = db.lookouts[uid] || [];
+  if (list.length >= 20) {
+    return { error: 'Maximum 20 lookouts per account.' };
+  }
+  const lookout: LookoutItem = {
+    id: `lk-${crypto.randomUUID().slice(0, 10)}`,
+    topic,
+    scope,
+    frequency,
+    enabled: true,
+    lastRunAt: null,
+    runs: [],
+    createdAt: new Date().toISOString(),
+  };
+  db.lookouts[uid] = [lookout, ...list];
+  persistDb(db);
+  return { lookout };
+}
+
+export function updateLookout(
+  uid: string,
+  lookoutId: string,
+  patch: { topic?: string; scope?: SearchScope; frequency?: 'daily' | 'weekly'; enabled?: boolean }
+): LookoutItem | null {
+  const db = loadDb();
+  const list = db.lookouts[uid] || [];
+  const item = list.find((l) => l.id === lookoutId);
+  if (!item) return null;
+  const validScopes: SearchScope[] = ['web', 'reddit', 'youtube', 'academic', 'code', 'finance'];
+  if (typeof patch.topic === 'string' && patch.topic.trim()) item.topic = patch.topic.trim().slice(0, 220);
+  if (validScopes.includes(patch.scope as SearchScope)) item.scope = patch.scope as SearchScope;
+  if (patch.frequency === 'daily' || patch.frequency === 'weekly') item.frequency = patch.frequency;
+  if (typeof patch.enabled === 'boolean') item.enabled = patch.enabled;
+  persistDb(db);
+  return item;
+}
+
+export function getLookoutById(uid: string, lookoutId: string): LookoutItem | null {
+  const db = loadDb();
+  return (db.lookouts[uid] || []).find((l) => l.id === lookoutId) || null;
+}
+
+export function recordLookoutRun(
+  uid: string,
+  lookoutId: string,
+  runData: { summary: string; model: string; sources: CitationSource[]; latencyMs?: number }
+): LookoutItem | null {
+  const db = loadDb();
+  const list = db.lookouts[uid] || [];
+  const item = list.find((l) => l.id === lookoutId);
+  if (!item) return null;
+  const now = new Date().toISOString();
+  const run: LookoutRun = {
+    id: `run-${crypto.randomUUID().slice(0, 8)}`,
+    ranAt: now,
+    summary: runData.summary.slice(0, 8000),
+    model: runData.model,
+    sources: runData.sources.slice(0, 8),
+    latencyMs: runData.latencyMs,
+  };
+  item.lastRunAt = now;
+  item.runs = [run, ...(item.runs || [])].slice(0, 10);
+  persistDb(db);
+  return item;
+}
+
+export function deleteLookout(uid: string, lookoutId: string): boolean {
+  const db = loadDb();
+  const list = db.lookouts[uid] || [];
+  const next = list.filter((l) => l.id !== lookoutId);
+  if (next.length === list.length) return false;
+  db.lookouts[uid] = next;
+  persistDb(db);
+  return true;
+}
+
+// --- Direct Chat Import (Tariq AI JSON or ChatGPT conversations.json) ---
+
+export function importUserChats(
+  uid: string,
+  rawPayload: unknown
+): { importedCount: number; chats: ChatSummary[] } {
+  const db = loadDb();
+  const candidates: Array<{ title: string; messages: Array<{ role: 'user' | 'assistant'; text: string; createdAt?: string }> }> = [];
+
+  // Accept { chats: [...] } (Tariq AI export) OR direct array (ChatGPT conversations.json)
+  const list = Array.isArray(rawPayload)
+    ? rawPayload
+    : rawPayload && typeof rawPayload === 'object' && Array.isArray((rawPayload as { chats?: unknown }).chats)
+      ? (rawPayload as { chats: unknown[] }).chats
+      : [];
+
+  for (const item of list.slice(0, 25)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 100) : 'Imported Chat';
+    const parsedMessages: Array<{ role: 'user' | 'assistant'; text: string; createdAt?: string }> = [];
+
+    if (Array.isArray(obj.messages)) {
+      // Tariq AI / generic format
+      for (const m of obj.messages.slice(0, 40)) {
+        if (!m || typeof m !== 'object') continue;
+        const msg = m as Record<string, unknown>;
+        const role = msg.role === 'assistant' ? 'assistant' : msg.role === 'user' ? 'user' : null;
+        const text = typeof msg.text === 'string' ? msg.text : typeof msg.content === 'string' ? msg.content : '';
+        if (role && text.trim()) {
+          parsedMessages.push({
+            role,
+            text: text.trim().slice(0, 8000),
+            createdAt: typeof msg.createdAt === 'string' ? msg.createdAt : undefined,
+          });
+        }
+      }
+    } else if (obj.mapping && typeof obj.mapping === 'object') {
+      // ChatGPT conversations.json tree format
+      const nodes = Object.values(obj.mapping as Record<string, Record<string, unknown>>);
+      const extracted: Array<{ role: 'user' | 'assistant'; text: string; ts: number }> = [];
+      for (const node of nodes) {
+        const msg = node?.message as Record<string, unknown> | undefined;
+        if (!msg) continue;
+        const author = msg.author as { role?: string } | undefined;
+        const role = author?.role === 'user' ? 'user' : author?.role === 'assistant' ? 'assistant' : null;
+        const content = msg.content as { parts?: unknown[] } | undefined;
+        if (!role || !Array.isArray(content?.parts)) continue;
+        const text = content.parts.filter((p) => typeof p === 'string').join('\n').trim();
+        if (!text) continue;
+        const ts = typeof msg.create_time === 'number' ? msg.create_time : 0;
+        extracted.push({ role, text: text.slice(0, 8000), ts });
+      }
+      extracted.sort((a, b) => a.ts - b.ts);
+      for (const e of extracted.slice(0, 40)) {
+        parsedMessages.push({
+          role: e.role,
+          text: e.text,
+          createdAt: e.ts > 0 ? new Date(e.ts * 1000).toISOString() : undefined,
+        });
+      }
+    }
+
+    if (parsedMessages.length > 0) {
+      candidates.push({ title, messages: parsedMessages });
+    }
+  }
+
+  const createdSummaries: ChatSummary[] = [];
+  for (const c of candidates) {
+    const now = new Date().toISOString();
+    const id = `ch-${crypto.randomUUID().slice(0, 12)}`;
+    const session: ChatSession = {
+      id,
+      userId: uid,
+      title: c.title,
+      messageCount: c.messages.length,
+      pinned: false,
+      folderId: null,
+      shareId: null,
+      createdAt: now,
+      updatedAt: now,
+      messages: c.messages.map((m) => ({
+        id: crypto.randomUUID(),
+        role: m.role,
+        text: m.text,
+        mode: 'auto',
+        createdAt: m.createdAt || now,
+      })),
+    };
+    db.chats[id] = session;
+    createdSummaries.push({
+      id: session.id,
+      title: session.title,
+      messageCount: session.messageCount,
+      pinned: false,
+      folderId: null,
+      shareId: null,
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+    });
+  }
+
+  if (createdSummaries.length > 0) {
+    persistDb(db);
+  }
+  return { importedCount: createdSummaries.length, chats: createdSummaries };
+}
+
+// --- Idea Machine Board (docs/11-growth-ideas.md) ---
+export function listUserIdeas(uid: string): SavedIdea[] {
+  const db = loadDb();
+  return (db.ideas[uid] || []).slice().sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+}
+
+export function addUserIdea(
+  uid: string,
+  input: { title: string; category?: string; audience?: string; budget?: string; details?: string }
+): { idea?: SavedIdea; error?: string } {
+  const title = input.title.trim().slice(0, 140);
+  if (!title) return { error: 'আইডিয়ার শিরোনাম লিখুন।' };
+  const db = loadDb();
+  const list = db.ideas[uid] || [];
+  if (list.length >= 40) return { error: 'সর্বোচ্চ ৪০টি আইডিয়া সেভ করা যাবে।' };
+  const now = new Date().toISOString();
+  const idea: SavedIdea = {
+    id: `idea_${crypto.randomUUID().slice(0, 10)}`,
+    title,
+    category: (input.category || 'business').trim().slice(0, 40),
+    audience: (input.audience || '').trim().slice(0, 140),
+    budget: (input.budget || '').trim().slice(0, 100),
+    details: (input.details || '').trim().slice(0, 6000),
+    status: 'thinking',
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.ideas[uid] = [idea, ...list];
+  persistDb(db);
+  return { idea };
+}
+
+export function updateUserIdea(
+  uid: string,
+  id: string,
+  patch: { status?: unknown; details?: string; title?: string }
+): SavedIdea | null {
+  const db = loadDb();
+  const list = db.ideas[uid] || [];
+  const item = list.find((x) => x.id === id);
+  if (!item) return null;
+  if (patch.status === 'thinking' || patch.status === 'doing' || patch.status === 'done') {
+    item.status = patch.status;
+  }
+  if (typeof patch.title === 'string' && patch.title.trim()) {
+    item.title = patch.title.trim().slice(0, 140);
+  }
+  if (typeof patch.details === 'string') {
+    item.details = patch.details.trim().slice(0, 6000);
+  }
+  item.updatedAt = new Date().toISOString();
+  persistDb(db);
+  return item;
+}
+
+export function deleteUserIdea(uid: string, id: string): boolean {
+  const db = loadDb();
+  const list = db.ideas[uid] || [];
+  const next = list.filter((x) => x.id !== id);
+  if (next.length === list.length) return false;
+  db.ideas[uid] = next;
+  persistDb(db);
+  return true;
+}
+
+// --- Shop Profile (docs/12-ecommerce-hub.md) ---
+export function getShopProfile(uid: string): ShopProfile | null {
+  const db = loadDb();
+  return db.shopProfiles[uid] || null;
+}
+
+export function saveShopProfile(
+  uid: string,
+  input: Partial<ShopProfile>
+): ShopProfile {
+  const db = loadDb();
+  const tone =
+    input.tone === 'formal' || input.tone === 'energetic' ? input.tone : 'friendly';
+  const profile: ShopProfile = {
+    shopName: (input.shopName || '').trim().slice(0, 100),
+    category: (input.category || '').trim().slice(0, 80),
+    deliveryCharge: (input.deliveryCharge || '').trim().slice(0, 120),
+    returnPolicy: (input.returnPolicy || '').trim().slice(0, 300),
+    tone,
+    updatedAt: new Date().toISOString(),
+  };
+  db.shopProfiles[uid] = profile;
+  persistDb(db);
+  return profile;
+}
+
+// --- Message Safety Reports (docs/06 & docs/09) ---
+export function addMessageReport(input: {
+  reporterUid: string | null;
+  reporterEmail: string | null;
+  chatId?: string | null;
+  messageId?: string | null;
+  reason: string;
+  snippet: string;
+}): MessageReport {
+  const db = loadDb();
+  const report: MessageReport = {
+    id: `rpt_${crypto.randomUUID().slice(0, 10)}`,
+    reporterUid: input.reporterUid,
+    reporterEmail: input.reporterEmail,
+    chatId: input.chatId || null,
+    messageId: input.messageId || null,
+    reason: input.reason.trim().slice(0, 300) || 'Inaccurate or unsafe output',
+    snippet: input.snippet.trim().slice(0, 400),
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  db.reports.unshift(report);
+  if (db.reports.length > 300) {
+    db.reports = db.reports.slice(0, 300);
+  }
+  persistDb(db);
+  return report;
+}
+
+export function listMessageReports(): MessageReport[] {
+  const db = loadDb();
+  return db.reports.slice(0, 150);
+}
+
+export function resolveMessageReport(
+  id: string,
+  status: 'open' | 'resolved'
+): MessageReport | null {
+  const db = loadDb();
+  const item = db.reports.find((r) => r.id === id);
+  if (!item) return null;
+  item.status = status;
+  persistDb(db);
+  return item;
+}
+
+// --- Account & Data Deletion (docs/01 & docs/09) ---
+export function deleteUserAccountData(uid: string): boolean {
+  const db = loadDb();
+  const existed = Boolean(db.users[uid]);
+  delete db.users[uid];
+  delete db.folders[uid];
+  delete db.memories[uid];
+  delete db.knowledgeDocs[uid];
+  delete db.lookouts[uid];
+  delete db.ideas[uid];
+  delete db.shopProfiles[uid];
+  for (const [chatId, session] of Object.entries(db.chats)) {
+    if (session.userId === uid) {
+      if (session.shareId) delete db.shares[session.shareId];
+      delete db.chats[chatId];
+    }
+  }
+  persistDb(db);
+  return existed;
 }

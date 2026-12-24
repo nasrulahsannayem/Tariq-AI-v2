@@ -1,8 +1,21 @@
 export type Lang = 'bn' | 'en';
 export type RouteMode = 'auto' | 'fast' | 'deep' | 'search' | 'research';
-export type SearchScope = 'web' | 'reddit' | 'youtube' | 'academic' | 'code' | 'finance';
+export type SearchScope =
+  | 'web'
+  | 'reddit'
+  | 'youtube'
+  | 'academic'
+  | 'code'
+  | 'finance'
+  | 'news'
+  | 'github'
+  | 'social'
+  | 'shopping'
+  | 'crypto'
+  | 'translate';
 export type AccentKey = 'emerald' | 'indigo' | 'amber' | 'rose';
-export type UserRole = 'user' | 'admin';
+export type UserRole = 'user' | 'pro' | 'vip' | 'admin';
+export type UserGroup = 'general' | 'business' | 'developer' | 'vip';
 
 export interface AppFeatures {
   ecommerceHub: boolean;
@@ -17,6 +30,9 @@ export interface AppFeatures {
   artifactsCanvas: boolean;
   compareMode: boolean;
   mcpHub: boolean;
+  videoGenHook: boolean;
+  musicGenHook: boolean;
+  streamResumeHook: boolean;
 }
 
 export interface Skill {
@@ -72,6 +88,8 @@ export interface ChatMessage {
   text: string;
   model?: string;
   mode?: RouteMode;
+  routedTier?: 'fast' | 'deep' | 'search' | 'research';
+  routeReason?: string;
   latencyMs?: number;
   feedback?: 'up' | 'down' | null;
   attachments?: Array<{
@@ -85,6 +103,7 @@ export interface ChatMessage {
   sources?: CitationSource[];
   generatedImage?: GeneratedImageData;
   compareVariants?: CompareVariant[];
+  compareSynthesis?: string;
   isResearchReport?: boolean;
   isError?: boolean;
   createdAt: string;
@@ -128,6 +147,69 @@ export interface UserMemory {
   createdAt: string;
 }
 
+export interface KnowledgeDoc {
+  id: string;
+  title: string;
+  fileName?: string;
+  content: string;
+  sizeChars: number;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface LookoutRun {
+  id: string;
+  ranAt: string;
+  summary: string;
+  model: string;
+  sources: CitationSource[];
+  latencyMs?: number;
+}
+
+export interface LookoutItem {
+  id: string;
+  topic: string;
+  scope: SearchScope;
+  frequency: 'daily' | 'weekly';
+  enabled: boolean;
+  lastRunAt?: string | null;
+  runs: LookoutRun[];
+  createdAt: string;
+}
+
+export interface SavedIdea {
+  id: string;
+  title: string;
+  category: string;
+  audience: string;
+  budget: string;
+  details: string;
+  status: 'thinking' | 'doing' | 'done';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShopProfile {
+  shopName: string;
+  category: string;
+  deliveryCharge: string;
+  returnPolicy: string;
+  tone: 'friendly' | 'formal' | 'energetic';
+  updatedAt: string;
+}
+
+export interface MessageReport {
+  id: string;
+  reporterUid: string | null;
+  reporterEmail: string | null;
+  chatId?: string | null;
+  messageId?: string | null;
+  reason: string;
+  snippet: string;
+  status: 'open' | 'resolved';
+  createdAt: string;
+}
+
 export interface McpConnector {
   id: string;
   name: string;
@@ -152,6 +234,7 @@ export interface UserProfile {
   name: string;
   photoURL: string;
   role: UserRole;
+  groupName?: UserGroup;
   banned: boolean;
   dailyLimitOverride: number | null;
   messagesToday: number;

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRight, Plus, Trash2, X, Search } from 'lucide-react';
 import type { Lang, Skill } from '../types';
 import type { AccentTheme } from '../theme';
 
@@ -33,6 +33,7 @@ function loadCustomAgents(): Skill[] {
 
 export function SkillsView({ skills, lang, accent, onSelectSkill }: SkillsViewProps) {
   const [filter, setFilter] = useState<'all' | 'custom' | Skill['category']>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [customAgents, setCustomAgents] = useState<Skill[]>(() => loadCustomAgents());
   const [creating, setCreating] = useState(false);
 
@@ -81,12 +82,22 @@ export function SkillsView({ skills, lang, accent, onSelectSkill }: SkillsViewPr
   };
 
   const allItems = [...customAgents, ...skills];
-  const filtered =
+  const byCategory =
     filter === 'all'
       ? allItems
       : filter === 'custom'
         ? customAgents
         : allItems.filter((s) => s.category === filter);
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = q
+    ? byCategory.filter(
+        (s) =>
+          s.titleBn.toLowerCase().includes(q) ||
+          s.titleEn.toLowerCase().includes(q) ||
+          s.descBn.toLowerCase().includes(q) ||
+          s.descEn.toLowerCase().includes(q)
+      )
+    : byCategory;
 
   return (
     <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6">
@@ -181,43 +192,56 @@ export function SkillsView({ skills, lang, accent, onSelectSkill }: SkillsViewPr
           </form>
         )}
 
-        {/* Filter bar */}
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-neutral-200/70 dark:bg-neutral-800/80 text-xs overflow-x-auto max-w-full w-fit">
-          <button
-            onClick={() => setFilter('all')}
-            className={`px-2.5 py-1.5 rounded-md font-medium whitespace-nowrap cursor-pointer ${
-              filter === 'all'
-                ? 'bg-white dark:bg-[#161c1a] text-neutral-900 dark:text-neutral-100 shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400'
-            }`}
-          >
-            {lang === 'bn' ? 'সবগুলো' : 'All'}
-          </button>
-          {customAgents.length > 0 && (
+        {/* Filter bar + Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 p-1 rounded-lg bg-neutral-200/70 dark:bg-neutral-800/80 text-xs overflow-x-auto max-w-full w-fit">
             <button
-              onClick={() => setFilter('custom')}
+              onClick={() => setFilter('all')}
               className={`px-2.5 py-1.5 rounded-md font-medium whitespace-nowrap cursor-pointer ${
-                filter === 'custom'
+                filter === 'all'
                   ? 'bg-white dark:bg-[#161c1a] text-neutral-900 dark:text-neutral-100 shadow-sm'
                   : 'text-neutral-600 dark:text-neutral-400'
               }`}
             >
-              {lang === 'bn' ? `আমার এজেন্ট (${customAgents.length})` : `My Agents (${customAgents.length})`}
+              {lang === 'bn' ? `সবগুলো (${allItems.length})` : `All (${allItems.length})`}
             </button>
-          )}
-          {(Object.keys(CATEGORY_LABELS) as Skill['category'][]).map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setFilter(cat)}
-              className={`px-2.5 py-1.5 rounded-md font-medium whitespace-nowrap cursor-pointer ${
-                filter === cat
-                  ? 'bg-white dark:bg-[#161c1a] text-neutral-900 dark:text-neutral-100 shadow-sm'
-                  : 'text-neutral-600 dark:text-neutral-400'
-              }`}
-            >
-              {lang === 'bn' ? CATEGORY_LABELS[cat].bn : CATEGORY_LABELS[cat].en}
-            </button>
-          ))}
+            {customAgents.length > 0 && (
+              <button
+                onClick={() => setFilter('custom')}
+                className={`px-2.5 py-1.5 rounded-md font-medium whitespace-nowrap cursor-pointer ${
+                  filter === 'custom'
+                    ? 'bg-white dark:bg-[#161c1a] text-neutral-900 dark:text-neutral-100 shadow-sm'
+                    : 'text-neutral-600 dark:text-neutral-400'
+                }`}
+              >
+                {lang === 'bn' ? `আমার এজেন্ট (${customAgents.length})` : `My Agents (${customAgents.length})`}
+              </button>
+            )}
+            {(Object.keys(CATEGORY_LABELS) as Skill['category'][]).map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setFilter(cat)}
+                className={`px-2.5 py-1.5 rounded-md font-medium whitespace-nowrap cursor-pointer ${
+                  filter === cat
+                    ? 'bg-white dark:bg-[#161c1a] text-neutral-900 dark:text-neutral-100 shadow-sm'
+                    : 'text-neutral-600 dark:text-neutral-400'
+                }`}
+              >
+                {lang === 'bn' ? CATEGORY_LABELS[cat].bn : CATEGORY_LABELS[cat].en}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-64 shrink-0">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={lang === 'bn' ? 'এজেন্ট বা মাস্ক খুঁজুন...' : 'Search agents & masks...'}
+              className="w-full pl-9 pr-3 py-2 rounded-lg text-xs bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 outline-none"
+            />
+          </div>
         </div>
 
         {filtered.length === 0 ? (

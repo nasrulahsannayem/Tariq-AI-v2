@@ -1,33 +1,32 @@
 # Tariq AI
 
-> A free, Bangla-first AI chatbot at ai.tariqul.digital (not live yet). One chat box; a backend router sends each question to OpenAI, Gemini or Grok, or merges several answers. For everyone from first-time AI users to professional developers. Status: planning, no application code yet.
+> A free, Bangla-first AI chatbot and installable PWA at `ai.tariqul.digital`. Status: **v2.1 implemented and verified** (React 19 + Vite 6 + Tailwind CSS v4 + `vite-plugin-pwa` + Express 5 + TypeScript + Firebase Auth + Cloud Firestore + PostgreSQL DDL reference).
 
-Start with AGENTS.md. It is in English, separates owner decisions from proposals, and gives the build order with checks. The detailed specs below are in Bangla. If they conflict, AGENTS.md wins. Model names and prices date from December 2026 and must be verified before use.
+Start with **`AGENTS.md`**, then **`ARCHITECTURE.md`**, and for any credential/Firebase/gateway update read **`docs/15-agent-credentials-and-patches.md`**. Detailed product specs in `docs/` are in Bangla. If anything conflicts, `AGENTS.md` wins.
 
 ## Start here
 
-- [AGENTS.md](AGENTS.md): Intent, hard rules, unknowns, and the step-by-step build course
-- [ARCHITECTURE.md](ARCHITECTURE.md): Live full-stack Node.js + React + Firebase Auth architecture, API routes, secrets, and handoff guide
-- [TEAMWORK.md](TEAMWORK.md): How the two agents split work, claim tasks and hand over
-- [llms-full.txt](llms-full.txt): Everything in one file, for agents that can load only one
-- [README](README.md): Short overview in Bangla
+- [AGENTS.md](AGENTS.md): Locked owner decisions, hard rules, brand policy, and verification commands
+- [CLAUDE.md](CLAUDE.md): Short operational checklist for AI coding agents
+- [ARCHITECTURE.md](ARCHITECTURE.md): Live v2.1 full-stack architecture, data flow, API routes, and security rules
+- [docs/15-agent-credentials-and-patches.md](docs/15-agent-credentials-and-patches.md): Complete credential location map and safe patch workflow (zero raw secrets)
+- [TEAMWORK.md](TEAMWORK.md): Multi-agent branch coordination rules
+- [README.md](README.md): GitHub overview and full project tree in Bangla
 
-## Needed for v1
+## Core specs & guides
 
-- [Frontend features](docs/01-frontend-features.md): Home and chat pages, answer modes, skills, accounts
-- [Backend and admin](docs/02-backend-admin.md): Backend modules, admin panel, roles
-- [Router algorithm](docs/03-router-algorithm.md): Classification, model choice, fallback, merged answers
-- [Architecture](docs/04-architecture.md): Stack, folders, database tables, API endpoints, environment variables
-- [Cost and limits](docs/05-cost-and-limits.md): Cost per message, free limits, budget rules
-- [Security and terms](docs/06-security-and-terms.md): Security checklist, provider terms, user data
-- [Roadmap](docs/07-roadmap.md): Phases and exit checks
-- [Growth ideas](docs/11-growth-ideas.md): Idea machine, repeat-use tools, sharing, success metrics
-- [E-commerce hub](docs/12-ecommerce-hub.md): Product kit, profit calculator, order parsing, WhatsApp rules
-- [User levels](docs/13-user-levels.md): Easy and pro mode, answer depth, beginner onboarding
-
-## Optional
-
-- [Advanced features](docs/08-advanced-features.md): Memory, images, voice, video, research, multi-model teamwork
-- [Mobile app](docs/09-mobile-app.md): PWA, Android, iPhone, store rules
-- [MCP, ads and agents](docs/10-mcp-marketing-agents.md): Tool connections, ad analysis, approval rules
-- [Developer hub](docs/14-developer-hub.md): Code chat, preview, sandbox, GitHub agent
+- [Frontend features](docs/01-frontend-features.md)
+- [Backend and admin](docs/02-backend-admin.md)
+- [Router algorithm](docs/03-router-algorithm.md)
+- [Architecture & API](docs/04-architecture.md)
+- [Cost and limits](docs/05-cost-and-limits.md)
+- [Security and terms](docs/06-security-and-terms.md)
+- [Roadmap](docs/07-roadmap.md)
+- [Advanced features](docs/08-advanced-features.md)
+- [Mobile & PWA](docs/09-mobile-app.md)
+- [MCP, ads and agents](docs/10-mcp-marketing-agents.md)
+- [Growth ideas](docs/11-growth-ideas.md)
+- [E-commerce hub](docs/12-ecommerce-hub.md)
+- [User levels](docs/13-user-levels.md)
+- [Developer hub](docs/14-developer-hub.md)
+- [Agent credentials & patch map](docs/15-agent-credentials-and-patches.md)

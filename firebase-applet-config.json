@@ -3,6 +3,7 @@
   "appId": "1:1046784973762:web:179b2f815cc10bab1ed45b",
   "apiKey": "AIzaSyCBoR-xYiuPSIw8PQu_kN52D7rLL5PCG5A",
   "authDomain": "nupur-ai-engine-480322.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-tariqaiv2-c34b3215-5cd4-4bb7-93ba-423d735fa1cc",
   "storageBucket": "nupur-ai-engine-480322.firebasestorage.app",
   "messagingSenderId": "1046784973762",
   "measurementId": "",

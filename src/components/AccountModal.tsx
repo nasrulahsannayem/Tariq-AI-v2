@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Copy, Check, Download, LogOut, Sun, Moon, Shield, Brain } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { X, Copy, Check, Download, Upload, LogOut, Sun, Moon, Shield, Brain, Trash2, ShieldCheck } from 'lucide-react';
 import type { AccentKey, Lang, QuotaStatus, UserProfile } from '../types';
 import { ACCENTS, type AccentTheme } from '../theme';
 
@@ -16,9 +16,12 @@ interface AccountModalProps {
   onChangeAccent: (color: AccentKey) => void;
   onChangeLang: (lang: Lang) => void;
   onExportChats: () => Promise<void>;
+  onImportChats: (data: unknown) => Promise<number>;
   onSignOut: () => Promise<void>;
   onOpenLogin: () => void;
   onOpenMemory: () => void;
+  onOpenPrivacy?: () => void;
+  onDeleteAccount?: () => Promise<void>;
   onOpenAdmin?: () => void;
 }
 
@@ -35,13 +38,21 @@ export function AccountModal({
   onChangeAccent,
   onChangeLang,
   onExportChats,
+  onImportChats,
   onSignOut,
   onOpenLogin,
   onOpenMemory,
+  onOpenPrivacy,
+  onDeleteAccount,
   onOpenAdmin,
 }: AccountModalProps) {
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   if (!open) return null;
 
@@ -58,6 +69,34 @@ export function AccountModal({
       await onExportChats();
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    setImportNotice(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const count = await onImportChats(parsed);
+      setImportNotice(
+        lang === 'bn'
+          ? `${count}টি চ্যাট সফলভাবে ইমপোর্ট হয়েছে।`
+          : `Imported ${count} conversations.`
+      );
+    } catch (err) {
+      setImportNotice(
+        err instanceof Error
+          ? err.message
+          : lang === 'bn'
+            ? 'সঠিক JSON ফাইল নয়।'
+            : 'Invalid JSON file.'
+      );
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -237,47 +276,131 @@ export function AccountModal({
 
         {/* User Actions */}
         {user && (
-          <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap gap-2">
-            <button
-              onClick={() => {
-                onClose();
-                onOpenMemory();
-              }}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
-            >
-              <Brain size={14} className={accent.text} />
-              <span>{lang === 'bn' ? 'পার্সোনাল মেমরি' : 'Saved Memory'}</span>
-            </button>
-            {user.role === 'admin' && onOpenAdmin && (
+          <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800 space-y-2.5">
+            {importNotice && (
+              <p className="text-xs text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800/80 rounded-lg px-3 py-2">
+                {importNotice}
+              </p>
+            )}
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleImportFile}
+            />
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => {
                   onClose();
-                  onOpenAdmin();
+                  onOpenMemory();
                 }}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
               >
-                <Shield size={14} className={accent.text} />
-                <span>{lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Panel'}</span>
+                <Brain size={14} className={accent.text} />
+                <span>{lang === 'bn' ? 'পার্সোনাল মেমরি' : 'Saved Memory'}</span>
               </button>
+              {user.role === 'admin' && onOpenAdmin && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenAdmin();
+                  }}
+                  className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                >
+                  <Shield size={14} className={accent.text} />
+                  <span>{lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Panel'}</span>
+                </button>
+              )}
+              <button
+                onClick={() => importInputRef.current?.click()}
+                disabled={importing}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer disabled:opacity-60"
+                title={lang === 'bn' ? 'Tariq AI বা ChatGPT conversations.json ইমপোর্ট' : 'Import Tariq AI or ChatGPT JSON export'}
+              >
+                <Upload size={14} />
+                <span>{importing ? (lang === 'bn' ? 'ইমপোর্ট...' : 'Importing...') : (lang === 'bn' ? 'চ্যাট ইমপোর্ট' : 'Import JSON')}</span>
+              </button>
+              <button
+                onClick={handleExport}
+                disabled={exporting}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer disabled:opacity-60"
+              >
+                <Download size={14} />
+                <span>{lang === 'bn' ? 'চ্যাট ডাউনলোড' : 'Export Chats'}</span>
+              </button>
+              {onOpenPrivacy && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenPrivacy();
+                  }}
+                  className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                >
+                  <ShieldCheck size={14} />
+                  <span>{lang === 'bn' ? 'প্রাইভেসি ও শর্ত' : 'Privacy & 18+'}</span>
+                </button>
+              )}
+              <button
+                onClick={async () => {
+                  await onSignOut();
+                  onClose();
+                }}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer ml-auto"
+              >
+                <LogOut size={14} />
+                <span>{lang === 'bn' ? 'লগআউট' : 'Sign Out'}</span>
+              </button>
+            </div>
+
+            {onDeleteAccount && (
+              <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800">
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                  >
+                    <Trash2 size={13} />
+                    <span>{lang === 'bn' ? 'অ্যাকাউন্ট ও সব ডেটা স্থায়ীভাবে মুছুন' : 'Delete account & all saved data'}</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-lg px-3 py-2 text-xs">
+                    <span className="text-red-800 dark:text-red-300">
+                      {lang === 'bn'
+                        ? 'সব চ্যাট, মেমরি, নলেজ বেস ও আইডিয়া মুছে যাবে। নিশ্চিত?'
+                        : 'All chats, memory, docs & ideas will be deleted. Confirm?'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 cursor-pointer"
+                      >
+                        {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={async () => {
+                          setDeleting(true);
+                          try {
+                            await onDeleteAccount();
+                            onClose();
+                          } finally {
+                            setDeleting(false);
+                            setConfirmDelete(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded bg-red-600 text-white font-medium cursor-pointer disabled:opacity-60"
+                      >
+                        {deleting ? '...' : lang === 'bn' ? 'হ্যাঁ, মুছুন' : 'Yes, Delete'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
-            <button
-              onClick={handleExport}
-              disabled={exporting}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer disabled:opacity-60"
-            >
-              <Download size={14} />
-              <span>{lang === 'bn' ? 'চ্যাট ডাউনলোড' : 'Export Chats'}</span>
-            </button>
-            <button
-              onClick={async () => {
-                await onSignOut();
-                onClose();
-              }}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-900/60 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer ml-auto"
-            >
-              <LogOut size={14} />
-              <span>{lang === 'bn' ? 'লগআউট' : 'Sign Out'}</span>
-            </button>
           </div>
         )}
       </div>

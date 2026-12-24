@@ -10,15 +10,32 @@ import type {
   CitationSource,
   CompareVariant,
   GeneratedImageData,
+  KnowledgeDoc,
+  LookoutItem,
   McpConnector,
+  MessageReport,
   QuotaStatus,
   RouteMode,
+  SavedIdea,
   SearchScope,
   SharedChatSnapshot,
+  ShopProfile,
   Skill,
+  UserGroup,
   UserMemory,
   UserProfile,
+  UserRole,
 } from './types';
+
+let devAdminBypassEnabled = false;
+
+export function setDevAdminBypass(enabled: boolean): void {
+  devAdminBypassEnabled = Boolean(import.meta.env.DEV) && enabled;
+}
+
+export function isDevAdminBypassEnabled(): boolean {
+  return devAdminBypassEnabled;
+}
 
 const GUEST_ID_KEY = 'tariq-guest-id';
 
@@ -45,6 +62,8 @@ async function buildHeaders(includeJson = true): Promise<Record<string, string>>
   const token = await getCurrentIdToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+  } else if (devAdminBypassEnabled && import.meta.env.DEV) {
+    headers['x-dev-admin-bypass'] = '1';
   }
   return headers;
 }
@@ -131,6 +150,11 @@ export const api = {
     ),
   exportChats: () =>
     requestJson<{ exportedAt: string; userId: string; chats: ChatSession[] }>('/api/chats/export/all'),
+  importChats: (data: unknown) =>
+    requestJson<{ importedCount: number; chats: ChatSummary[] }>('/api/chats/import', {
+      method: 'POST',
+      body: JSON.stringify({ data }),
+    }),
 
   // Folders
   listFolders: () => requestJson<{ folders: ChatFolder[] }>('/api/folders'),
@@ -161,18 +185,95 @@ export const api = {
       method: 'DELETE',
     }),
 
+  // Document Knowledge Base
+  listKnowledge: () => requestJson<{ docs: KnowledgeDoc[] }>('/api/knowledge'),
+  addKnowledge: (payload: { title: string; content: string; fileName?: string }) =>
+    requestJson<{ doc: KnowledgeDoc }>('/api/knowledge', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateKnowledge: (id: string, patch: { title?: string; content?: string; enabled?: boolean }) =>
+    requestJson<{ doc: KnowledgeDoc }>(`/api/knowledge/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteKnowledge: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/knowledge/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Scheduled Lookouts
+  listLookouts: () => requestJson<{ lookouts: LookoutItem[] }>('/api/lookouts'),
+  createLookout: (payload: { topic: string; scope: SearchScope; frequency: 'daily' | 'weekly' }) =>
+    requestJson<{ lookout: LookoutItem }>('/api/lookouts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateLookout: (id: string, patch: { topic?: string; scope?: SearchScope; frequency?: 'daily' | 'weekly'; enabled?: boolean }) =>
+    requestJson<{ lookout: LookoutItem }>(`/api/lookouts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteLookout: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/lookouts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  runLookout: (id: string) =>
+    requestJson<{ lookout: LookoutItem; quota?: QuotaStatus }>(
+      `/api/lookouts/${encodeURIComponent(id)}/run`,
+      { method: 'POST' }
+    ),
+
   // MCP
   listMcp: () => requestJson<{ connectors: McpConnector[] }>('/api/mcp'),
 
+  // Account Deletion
+  deleteAccount: () => requestJson<{ deleted: boolean }>('/api/me', { method: 'DELETE' }),
+
+  // Idea Machine Board
+  listIdeas: () => requestJson<{ ideas: SavedIdea[] }>('/api/ideas'),
+  addIdea: (payload: { title: string; category?: string; audience?: string; budget?: string; details?: string }) =>
+    requestJson<{ idea: SavedIdea }>('/api/ideas', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateIdea: (id: string, patch: { status?: 'thinking' | 'doing' | 'done'; title?: string; details?: string }) =>
+    requestJson<{ idea: SavedIdea }>(`/api/ideas/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteIdea: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/ideas/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  // Shop Profile
+  getShopProfile: () => requestJson<{ profile: ShopProfile | null }>('/api/shop-profile'),
+  saveShopProfile: (payload: Omit<ShopProfile, 'updatedAt'>) =>
+    requestJson<{ profile: ShopProfile }>('/api/shop-profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  // Safety Report
+  submitReport: (payload: { chatId?: string | null; messageId?: string | null; reason: string; snippet: string }) =>
+    requestJson<{ report: MessageReport }>('/api/reports', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   // Compare & Image Gen
   compareChat: (payload: { message: string; chatId?: string; temporary?: boolean }) =>
-    requestJson<{ variants: CompareVariant[]; chatId?: string; messageId?: string; quota?: QuotaStatus }>(
-      '/api/chat/compare',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    requestJson<{
+      variants: CompareVariant[];
+      compareSynthesis?: string;
+      chatId?: string;
+      messageId?: string;
+      quota?: QuotaStatus;
+    }>('/api/chat/compare', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   generateImage: (payload: {
     prompt: string;
     aspectRatio?: '1:1' | '16:9' | '4:3' | '3:4' | '9:16';
@@ -186,6 +287,44 @@ export const api = {
         body: JSON.stringify(payload),
       }
     ),
+
+  // Quick Tools
+  toolWeather: (city: string) =>
+    requestJson<{
+      weather: {
+        city: string;
+        country: string;
+        temperatureC: number | null;
+        humidity: number | null;
+        windKmh: number | null;
+        weatherCode: number;
+      };
+    }>(`/api/tools/weather?city=${encodeURIComponent(city)}`),
+  toolCurrency: (from: string, to: string, amount: number) =>
+    requestJson<{
+      conversion: {
+        from: string;
+        to: string;
+        amount: number;
+        rate: number;
+        converted: number;
+        updatedAt: string;
+      };
+    }>(`/api/tools/currency?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${encodeURIComponent(String(amount))}`),
+  toolTranslate: (text: string, target: 'bn' | 'en') =>
+    requestJson<{
+      translation: {
+        sourceText: string;
+        target: 'bn' | 'en';
+        translatedText: string;
+        model: string;
+        latencyMs: number;
+      };
+      quota?: QuotaStatus;
+    }>('/api/tools/translate', {
+      method: 'POST',
+      body: JSON.stringify({ text, target }),
+    }),
 
   // Admin
   adminOverview: () => requestJson<{ stats: AdminOverviewStats }>('/api/admin/overview'),
@@ -201,11 +340,28 @@ export const api = {
       { method: 'POST' }
     ),
   adminListUsers: () => requestJson<{ users: UserProfile[] }>('/api/admin/users'),
-  adminUpdateUser: (uid: string, patch: { role?: 'user' | 'admin'; banned?: boolean; dailyLimitOverride?: number | null }) =>
+  adminUpdateUser: (
+    uid: string,
+    patch: { role?: UserRole; groupName?: UserGroup; banned?: boolean; dailyLimitOverride?: number | null }
+  ) =>
     requestJson<{ user: UserProfile }>(`/api/admin/users/${encodeURIComponent(uid)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
+  adminExportLedgerCsv: async (): Promise<void> => {
+    const headers = await buildHeaders(false);
+    const res = await fetch('/api/admin/ledger/export', { headers });
+    if (!res.ok) {
+      throw new ApiError(res.status, 'export_failed', 'Could not export usage ledger CSV.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tariq-ai-usage-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
   adminListSkills: () => requestJson<{ skills: Skill[] }>('/api/admin/skills'),
   adminCreateSkill: (skill: Partial<Skill>) =>
     requestJson<{ skill: Skill }>('/api/admin/skills', {
@@ -235,14 +391,27 @@ export const api = {
     requestJson<{ deleted: boolean }>(`/api/admin/mcp/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  adminListReports: () => requestJson<{ reports: MessageReport[] }>('/api/admin/reports'),
+  adminResolveReport: (id: string, status: 'open' | 'resolved') =>
+    requestJson<{ report: MessageReport }>(`/api/admin/reports/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
 };
 
 export interface StreamCallbacks {
-  onMeta?: (info: { model: string; quota?: QuotaStatus }) => void;
+  onMeta?: (info: {
+    model: string;
+    routedTier?: 'fast' | 'deep' | 'search' | 'research';
+    routeReason?: string;
+    quota?: QuotaStatus;
+  }) => void;
   onChunk: (text: string) => void;
   onSources?: (sources: CitationSource[]) => void;
   onDone: (info: {
     model: string;
+    routedTier?: 'fast' | 'deep' | 'search' | 'research';
+    routeReason?: string;
     latencyMs?: number;
     sources?: CitationSource[];
     chatId?: string;
@@ -315,6 +484,8 @@ export async function streamChat(
           type?: string;
           text?: string;
           model?: string;
+          routedTier?: 'fast' | 'deep' | 'search' | 'research';
+          routeReason?: string;
           latencyMs?: number;
           sources?: CitationSource[];
           chatId?: string;
@@ -323,7 +494,12 @@ export async function streamChat(
           quota?: QuotaStatus;
         };
         if (evt.type === 'meta' && evt.model) {
-          callbacks.onMeta?.({ model: evt.model, quota: evt.quota });
+          callbacks.onMeta?.({
+            model: evt.model,
+            routedTier: evt.routedTier,
+            routeReason: evt.routeReason,
+            quota: evt.quota,
+          });
         } else if (evt.type === 'sources' && Array.isArray(evt.sources)) {
           callbacks.onSources?.(evt.sources);
         } else if (evt.type === 'chunk' && evt.text) {
@@ -335,6 +511,8 @@ export async function streamChat(
           finished = true;
           callbacks.onDone({
             model: evt.model || 'Tariq AI',
+            routedTier: evt.routedTier,
+            routeReason: evt.routeReason,
             latencyMs: evt.latencyMs,
             sources: evt.sources,
             chatId: evt.chatId,

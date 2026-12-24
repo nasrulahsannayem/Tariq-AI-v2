@@ -45,22 +45,54 @@ export function extractCitationsFromInteraction(interaction: unknown): CitationS
   return sources.slice(0, 8);
 }
 
-export function detectAutoRoute(message: string, hasAttachments: boolean, webSearchRequested: boolean): 'fast' | 'deep' | 'search' {
-  if (webSearchRequested) return 'search';
+export function classifyRoute(
+  mode: RouteMode,
+  message: string,
+  hasAttachments: boolean,
+  webSearchRequested: boolean
+): { tier: 'fast' | 'deep' | 'search' | 'research'; reason: string } {
+  if (mode === 'research') {
+    return { tier: 'research', reason: 'Deep Research' };
+  }
+  if (mode === 'search') {
+    return { tier: 'search', reason: 'Web Search' };
+  }
+  if (mode === 'deep') {
+    return { tier: 'deep', reason: 'Manual Deep' };
+  }
+  if (mode === 'fast') {
+    return { tier: 'fast', reason: 'Manual Fast' };
+  }
+
+  // Auto Router decision (Sary-OS style)
+  if (webSearchRequested) {
+    return { tier: 'search', reason: 'Auto → Search' };
+  }
   const lower = message.toLowerCase();
   const searchSignals = [
     'আজকে', 'আজকের', 'সর্বশেষ', 'এখন', 'দাম কত', 'খবর', '২০২৫', '২০২৬', 'আবহাওয়া',
     'today', 'latest', 'current', 'news', 'price of', 'weather', 'live', 'recent', 'who won', 'exchange rate', 'usd to bdt',
   ];
-  if (searchSignals.some((k) => lower.includes(k))) return 'search';
+  if (searchSignals.some((k) => lower.includes(k))) {
+    return { tier: 'search', reason: 'Auto → Search' };
+  }
 
   const deepSignals = [
     'ব্যাখ্যা', 'বিশ্লেষণ', 'তুলনা', 'কৌশল', 'আর্কিটেকচার', 'প্রোগ্রাম', 'কোড', 'সমাধান', 'html', 'react', 'typescript',
     'explain', 'analyze', 'compare', 'strategy', 'architecture', 'debug', 'refactor', 'plan', 'report', 'sql', 'algorithm',
   ];
-  if (hasAttachments || message.length > 260 || deepSignals.some((k) => lower.includes(k))) return 'deep';
+  if (hasAttachments) {
+    return { tier: 'deep', reason: 'Auto → Vision/PDF' };
+  }
+  if (message.length > 260 || deepSignals.some((k) => lower.includes(k))) {
+    return { tier: 'deep', reason: 'Auto → Deep' };
+  }
+  return { tier: 'fast', reason: 'Auto → Fast' };
+}
 
-  return 'fast';
+export function detectAutoRoute(message: string, hasAttachments: boolean, webSearchRequested: boolean): 'fast' | 'deep' | 'search' {
+  const res = classifyRoute('auto', message, hasAttachments, webSearchRequested);
+  return res.tier === 'research' ? 'search' : res.tier;
 }
 
 const SEARCH_SCOPE_HINTS: Record<SearchScope, string> = {
@@ -68,8 +100,14 @@ const SEARCH_SCOPE_HINTS: Record<SearchScope, string> = {
   reddit: 'Focus on community discussions, real user experiences, and reviews from Reddit (site:reddit.com).',
   youtube: 'Focus on relevant video tutorials, talks, and walkthroughs on YouTube (site:youtube.com).',
   academic: 'Focus on peer-reviewed papers, university publications, and research sources (e.g., scholar, arxiv, pubmed).',
-  code: 'Focus on official technical documentation, GitHub repositories, and Stack Overflow answers.',
+  code: 'Focus on official technical documentation, programming references, and Stack Overflow answers.',
   finance: 'Focus on market data, official financial news, exchange rates, and economic reports.',
+  news: 'Focus on breaking and recent verified news reports with dates and publications.',
+  github: 'Focus on open-source repositories, issues, releases, and documentation on GitHub (site:github.com).',
+  social: 'Focus on recent public posts and social discussions (e.g., X/Twitter, public threads).',
+  shopping: 'Focus on product comparisons, authentic prices (especially in Bangladesh/BDT when relevant), and verified buyer reviews.',
+  crypto: 'Focus on current cryptocurrency prices, market cap, tokenomics, and official blockchain updates (never financial advice).',
+  translate: 'Provide accurate, natural translation preserving tone, idioms, and context (prioritize natural Bangla ↔ English).',
 };
 
 export function buildSystemInstruction(
@@ -110,7 +148,7 @@ export interface StreamAiRequest {
   webSearch?: boolean;
   searchScope?: SearchScope;
   signal?: AbortSignal;
-  onMeta?: (model: string) => void;
+  onMeta?: (model: string, routedTier: 'fast' | 'deep' | 'search' | 'research', routeReason: string) => void;
   onChunk: (text: string) => void;
   onSources?: (sources: CitationSource[]) => void;
 }
@@ -119,12 +157,15 @@ export async function runStreamingAi(req: StreamAiRequest): Promise<{
   ok: boolean;
   fullReply: string;
   usedModel: string;
+  routedTier: 'fast' | 'deep' | 'search' | 'research';
+  routeReason: string;
   sources: CitationSource[];
   errorMessage?: string;
 }> {
   const gw = getResolvedGatewayConfig();
   const hasAttachments = Boolean(req.attachments && req.attachments.length > 0);
-  const needsGeminiFeatures = hasAttachments || req.mode === 'search' || req.mode === 'research' || Boolean(req.webSearch);
+  const decision = classifyRoute(req.mode, req.message, hasAttachments, Boolean(req.webSearch));
+  const needsGeminiFeatures = hasAttachments || decision.tier === 'search' || decision.tier === 'research' || Boolean(req.webSearch);
 
   let fullReply = '';
   let usedModel = '';
@@ -144,13 +185,13 @@ export async function runStreamingAi(req: StreamAiRequest): Promise<{
   // 2. OpenAI-compatible AI Gateway (configured in Admin Console or env)
   if (gw.apiKey && isSafeExternalUrl(gw.baseUrl)) {
     const targetModel =
-      req.mode === 'fast'
+      decision.tier === 'fast'
         ? gw.fastModel
-        : req.mode === 'deep' || req.mode === 'research'
+        : decision.tier === 'deep' || decision.tier === 'research'
           ? gw.deepModel
           : gw.defaultModel;
     usedModel = targetModel;
-    req.onMeta?.(usedModel);
+    req.onMeta?.(usedModel, decision.tier, decision.reason);
 
     const timeoutController = new AbortController();
     const onOuterAbort = () => timeoutController.abort();
@@ -222,7 +263,7 @@ export async function runStreamingAi(req: StreamAiRequest): Promise<{
             };
             if (json.model && json.model !== usedModel) {
               usedModel = json.model;
-              req.onMeta?.(usedModel);
+              req.onMeta?.(usedModel, decision.tier, decision.reason);
             }
             const delta =
               json.choices?.[0]?.delta?.content ??
@@ -239,7 +280,14 @@ export async function runStreamingAi(req: StreamAiRequest): Promise<{
       }
 
       if (fullReply.trim().length > 0) {
-        return { ok: true, fullReply, usedModel, sources };
+        return {
+          ok: true,
+          fullReply,
+          usedModel,
+          routedTier: decision.tier,
+          routeReason: decision.reason,
+          sources,
+        };
       }
     } catch (err) {
       clearTimeout(timeoutId);
@@ -257,6 +305,8 @@ export async function runStreamingAi(req: StreamAiRequest): Promise<{
     ok: false,
     fullReply: '',
     usedModel: usedModel || 'Tariq AI',
+    routedTier: decision.tier,
+    routeReason: decision.reason,
     sources: [],
     errorMessage:
       gw.source === 'none' && !ai
@@ -272,20 +322,20 @@ async function callGeminiInteraction(
   ok: boolean;
   fullReply: string;
   usedModel: string;
+  routedTier: 'fast' | 'deep' | 'search' | 'research';
+  routeReason: string;
   sources: CitationSource[];
   errorMessage?: string;
 }> {
-  const autoTier =
-    req.mode === 'auto'
-      ? detectAutoRoute(req.message, Boolean(req.attachments?.length), Boolean(req.webSearch))
-      : req.mode;
+  const decision = classifyRoute(req.mode, req.message, Boolean(req.attachments?.length), Boolean(req.webSearch));
+  const autoTier = decision.tier;
 
   const model = autoTier === 'fast' ? 'gemini-3.5-flash-lite' : 'gemini-helium';
   const useSearch = autoTier === 'search' || autoTier === 'research' || Boolean(req.webSearch);
   const thinkingLevel =
     autoTier === 'research' ? 'high' : autoTier === 'deep' ? 'medium' : autoTier === 'fast' ? 'minimal' : undefined;
 
-  req.onMeta?.(model);
+  req.onMeta?.(model, decision.tier, decision.reason);
 
   const historyParts: string[] = [];
   if (req.history.length > 0) {
@@ -348,7 +398,7 @@ async function callGeminiInteraction(
           if (req.signal?.aborted) break;
           req.onChunk(text.slice(i, i + stepSize));
         }
-        return { ok: true, fullReply: text, usedModel: model, sources };
+        return { ok: true, fullReply: text, usedModel: model, routedTier: decision.tier, routeReason: decision.reason, sources };
       }
     }
 
@@ -372,13 +422,15 @@ async function callGeminiInteraction(
     }
 
     if (fullReply.trim().length > 0) {
-      return { ok: true, fullReply, usedModel: model, sources: [] };
+      return { ok: true, fullReply, usedModel: model, routedTier: decision.tier, routeReason: decision.reason, sources: [] };
     }
 
     return {
       ok: false,
       fullReply: '',
       usedModel: model,
+      routedTier: decision.tier,
+      routeReason: decision.reason,
       sources: [],
       errorMessage: 'উত্তর তৈরি করা যায়নি। একটু পরে আবার চেষ্টা করুন।',
     };
@@ -388,6 +440,8 @@ async function callGeminiInteraction(
       ok: false,
       fullReply: '',
       usedModel: model,
+      routedTier: decision.tier,
+      routeReason: decision.reason,
       sources: [],
       errorMessage: 'এআই সার্ভারে সংযোগ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
     };

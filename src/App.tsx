@@ -22,19 +22,32 @@ import {
   Brain,
   Plug,
   EyeOff,
+  BookOpen,
+  Bell,
+  Lightbulb,
+  ShieldCheck,
+  Scale,
 } from 'lucide-react';
-import { api, ApiError, streamChat } from './api';
+import { api, ApiError, setDevAdminBypass, streamChat } from './api';
 import { signInWithGoogle, signOutUser, subscribeToAuth } from './firebase';
+import { syncUserProfileToFirestore } from './firestoreSync';
 import { ACCENTS } from './theme';
 import { AuthModal } from './components/AuthModal';
 import { AccountModal } from './components/AccountModal';
 import { ChatView } from './components/ChatView';
 import { EcommerceHub } from './components/EcommerceHub';
+import { IdeaMachineView } from './components/IdeaMachineView';
 import { SkillsView } from './components/SkillsView';
 import { McpHubView } from './components/McpHubView';
+import { KnowledgeBaseView } from './components/KnowledgeBaseView';
+import { LookoutsView } from './components/LookoutsView';
 import { AdminPanel } from './components/AdminPanel';
 import { ArtifactDrawer } from './components/ArtifactDrawer';
 import { MemoryModal } from './components/MemoryModal';
+import { PrivacyModal } from './components/PrivacyModal';
+import { LicenseModal } from './components/LicenseModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { ShareModal, SharedChatView } from './components/ShareModal';
 import type {
   AccentKey,
@@ -52,7 +65,7 @@ import type {
   UserProfile,
 } from './types';
 
-type AppView = 'chat' | 'ecommerce' | 'skills' | 'mcp' | 'admin';
+type AppView = 'chat' | 'ecommerce' | 'ideas' | 'skills' | 'knowledge' | 'lookouts' | 'mcp' | 'admin';
 
 const DEFAULT_CONFIG: PublicConfig = {
   appName: 'Tariq AI',
@@ -76,6 +89,9 @@ const DEFAULT_CONFIG: PublicConfig = {
     artifactsCanvas: true,
     compareMode: true,
     mcpHub: true,
+    videoGenHook: false,
+    musicGenHook: false,
+    streamResumeHook: false,
   },
   skills: [],
   models: [
@@ -205,6 +221,8 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalReason, setAuthModalReason] = useState<'limit' | 'manual'>('manual');
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [licenseModalOpen, setLicenseModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -269,6 +287,10 @@ export default function App() {
       setIsAdmin(data.isAdmin);
 
       if (data.user) {
+        void syncUserProfileToFirestore({
+          lang,
+          theme: isDark ? 'dark' : 'light',
+        });
         await refreshUserLists();
       } else {
         setChats([]);
@@ -277,7 +299,7 @@ export default function App() {
     } catch {
       // keep existing UI state
     }
-  }, [refreshUserLists]);
+  }, [refreshUserLists, lang, isDark]);
 
   useEffect(() => {
     const unsub = subscribeToAuth(async (fbUser) => {
@@ -572,6 +594,7 @@ export default function App() {
                   model: 'Compare (Fast vs Deep)',
                   text: res.variants[1]?.text || res.variants[0]?.text || '',
                   compareVariants: res.variants,
+                  compareSynthesis: res.compareSynthesis,
                 }
               : m
           )
@@ -641,7 +664,16 @@ export default function App() {
             accModel = info.model;
             if (info.quota) setQuota(info.quota);
             setMessages((prev) =>
-              prev.map((m) => (m.id === tempAssistantId ? { ...m, model: info.model } : m))
+              prev.map((m) =>
+                m.id === tempAssistantId
+                  ? {
+                      ...m,
+                      model: info.model,
+                      routedTier: info.routedTier ?? m.routedTier,
+                      routeReason: info.routeReason ?? m.routeReason,
+                    }
+                  : m
+              )
             );
           },
           onSources: (sources) => {
@@ -668,6 +700,8 @@ export default function App() {
                       ...m,
                       id: info.messageId || m.id,
                       model: info.model || m.model,
+                      routedTier: info.routedTier ?? m.routedTier,
+                      routeReason: info.routeReason ?? m.routeReason,
                       latencyMs: info.latencyMs ?? m.latencyMs,
                       sources: info.sources && info.sources.length > 0 ? info.sources : m.sources,
                       isResearchReport: effectiveMode === 'research',
@@ -801,6 +835,17 @@ export default function App() {
     a.download = `tariq-ai-chats-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportChats = async (data: unknown): Promise<number> => {
+    const res = await api.importChats(data);
+    await refreshUserLists();
+    notify(
+      lang === 'bn'
+        ? `${res.importedCount}টি চ্যাট ইমপোর্ট করা হয়েছে।`
+        : `Imported ${res.importedCount} conversations.`
+    );
+    return res.importedCount;
   };
 
   // Dedicated read-only shared chat route
@@ -993,6 +1038,42 @@ export default function App() {
             </button>
           )}
 
+          <button
+            onClick={() => navigate('ideas')}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
+              view === 'ideas'
+                ? 'bg-neutral-200/80 dark:bg-neutral-800 font-medium'
+                : 'hover:bg-neutral-200/50 dark:hover:bg-neutral-800/50 text-neutral-700 dark:text-neutral-300'
+            }`}
+          >
+            <Lightbulb size={16} className={view === 'ideas' ? accent.text : 'opacity-70'} />
+            <span>{lang === 'bn' ? 'আইডিয়া মেশিন' : 'Idea Machine'}</span>
+          </button>
+
+          <button
+            onClick={() => navigate('knowledge')}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
+              view === 'knowledge'
+                ? 'bg-neutral-200/80 dark:bg-neutral-800 font-medium'
+                : 'hover:bg-neutral-200/50 dark:hover:bg-neutral-800/50 text-neutral-700 dark:text-neutral-300'
+            }`}
+          >
+            <BookOpen size={16} className={view === 'knowledge' ? accent.text : 'opacity-70'} />
+            <span>{lang === 'bn' ? 'নলেজ বেস' : 'Knowledge Base'}</span>
+          </button>
+
+          <button
+            onClick={() => navigate('lookouts')}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
+              view === 'lookouts'
+                ? 'bg-neutral-200/80 dark:bg-neutral-800 font-medium'
+                : 'hover:bg-neutral-200/50 dark:hover:bg-neutral-800/50 text-neutral-700 dark:text-neutral-300'
+            }`}
+          >
+            <Bell size={16} className={view === 'lookouts' ? accent.text : 'opacity-70'} />
+            <span>{lang === 'bn' ? 'লুকআউটস' : 'Lookouts'}</span>
+          </button>
+
           {config.features.mcpHub && (
             <button
               onClick={() => navigate('mcp')}
@@ -1007,7 +1088,7 @@ export default function App() {
             </button>
           )}
 
-          {isAdmin && (
+          {(isAdmin || import.meta.env.DEV) && (
             <button
               onClick={() => navigate('admin')}
               className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm cursor-pointer transition ${
@@ -1210,6 +1291,26 @@ export default function App() {
               <span>{lang === 'bn' ? 'Google দিয়ে লগইন' : 'Sign in with Google'}</span>
             </button>
           )}
+          <PWAInstallButton lang={lang} />
+          <div className="flex items-center justify-center gap-3 pt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+            <button
+              type="button"
+              onClick={() => setPrivacyModalOpen(true)}
+              className="inline-flex items-center gap-1 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              <ShieldCheck size={12} />
+              <span>{lang === 'bn' ? 'প্রাইভেসি ও ১৮+' : 'Privacy & 18+'}</span>
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setLicenseModalOpen(true)}
+              className="inline-flex items-center gap-1 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              <Scale size={12} />
+              <span>{lang === 'bn' ? 'লাইসেন্স' : 'Licenses'}</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -1231,11 +1332,17 @@ export default function App() {
                   ? lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Console'
                   : view === 'ecommerce'
                     ? lang === 'bn' ? 'ই-কমার্স ও অ্যাড হাব' : 'E-Commerce & Ads'
-                    : view === 'skills'
-                      ? lang === 'bn' ? 'এজেন্ট ও স্কিল' : 'Agents & Skills'
-                      : view === 'mcp'
-                        ? lang === 'bn' ? 'MCP ও টুলস' : 'MCP & Tools'
-                        : activeChatSummary?.title || 'Tariq AI'}
+                    : view === 'ideas'
+                      ? lang === 'bn' ? 'আইডিয়া মেশিন' : 'Idea Machine'
+                      : view === 'skills'
+                        ? lang === 'bn' ? 'এজেন্ট ও স্কিল' : 'Agents & Skills'
+                        : view === 'knowledge'
+                          ? lang === 'bn' ? 'নলেজ বেস' : 'Knowledge Base'
+                          : view === 'lookouts'
+                            ? lang === 'bn' ? 'লুকআউটস' : 'Lookouts'
+                            : view === 'mcp'
+                              ? lang === 'bn' ? 'MCP ও টুলস' : 'MCP & Tools'
+                              : activeChatSummary?.title || 'Tariq AI'}
               </span>
               {view === 'chat' && temporaryMode && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400 whitespace-nowrap shrink-0">
@@ -1323,7 +1430,7 @@ export default function App() {
                         ? 'অ্যাডমিন প্যানেল দেখতে মালিকের Google অ্যাকাউন্ট দিয়ে লগইন করুন।'
                         : 'Sign in with the owner Google account to open the admin console.'}
                   </p>
-                  <div className="flex items-center justify-center gap-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
                     {!user && (
                       <button
                         onClick={() => {
@@ -1333,6 +1440,43 @@ export default function App() {
                         className={`px-4 py-2 rounded-lg text-xs font-medium cursor-pointer ${accent.solid}`}
                       >
                         {lang === 'bn' ? 'Google লগইন' : 'Sign In'}
+                      </button>
+                    )}
+                    {import.meta.env.DEV && !isAdmin && (
+                      <button
+                        onClick={async () => {
+                          setDevAdminBypass(true);
+                          try {
+                            const data = await api.bootstrap();
+                            if (data.isAdmin && data.user) {
+                              setUser(data.user);
+                              setIsAdmin(true);
+                              setQuota(data.quota);
+                              notify(
+                                lang === 'bn'
+                                  ? 'Dev Admin Bypass চালু হয়েছে।'
+                                  : 'Dev Admin Bypass enabled.'
+                              );
+                            } else {
+                              setDevAdminBypass(false);
+                              notify(
+                                lang === 'bn'
+                                  ? 'Dev bypass চালু করতে DEV_ADMIN_BYPASS=true সেট করে সার্ভার রিস্টার্ট করুন।'
+                                  : 'Set DEV_ADMIN_BYPASS=true in server env to enable dev bypass.'
+                              );
+                            }
+                          } catch {
+                            setDevAdminBypass(false);
+                            notify(
+                              lang === 'bn'
+                                ? 'সার্ভারের সাথে যোগাযোগ করা যায়নি।'
+                                : 'Could not verify dev bypass with server.'
+                            );
+                          }
+                        }}
+                        className="px-4 py-2 rounded-lg text-xs font-medium border border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-300 cursor-pointer"
+                      >
+                        {lang === 'bn' ? 'Dev Bypass চালু করুন' : 'Enable Dev Bypass'}
                       </button>
                     )}
                     <button
@@ -1349,8 +1493,22 @@ export default function App() {
             <EcommerceHub
               lang={lang}
               accent={accent}
+              isLoggedIn={Boolean(user)}
               onRequireLogin={() => {
                 setAuthModalReason('limit');
+                setAuthModalOpen(true);
+              }}
+              onQuotaChange={(used, remaining, limit, isGuest) =>
+                setQuota((prev) => ({ ...prev, used, remaining, limit, isGuest }))
+              }
+            />
+          ) : view === 'ideas' ? (
+            <IdeaMachineView
+              lang={lang}
+              accent={accent}
+              isLoggedIn={Boolean(user)}
+              onRequireLogin={() => {
+                setAuthModalReason('manual');
                 setAuthModalOpen(true);
               }}
               onQuotaChange={(used, remaining, limit, isGuest) =>
@@ -1363,6 +1521,27 @@ export default function App() {
               lang={lang}
               accent={accent}
               onSelectSkill={handleSelectSkill}
+            />
+          ) : view === 'knowledge' ? (
+            <KnowledgeBaseView
+              isLoggedIn={Boolean(user)}
+              lang={lang}
+              accent={accent}
+              onOpenLogin={() => {
+                setAuthModalReason('manual');
+                setAuthModalOpen(true);
+              }}
+            />
+          ) : view === 'lookouts' ? (
+            <LookoutsView
+              isLoggedIn={Boolean(user)}
+              lang={lang}
+              accent={accent}
+              onOpenLogin={() => {
+                setAuthModalReason('manual');
+                setAuthModalOpen(true);
+              }}
+              onQuotaChange={setQuota}
             />
           ) : view === 'mcp' && config.features.mcpHub ? (
             <McpHubView
@@ -1443,6 +1622,24 @@ export default function App() {
               onStop={handleStop}
               onRegenerate={handleRegenerate}
               onFeedback={handleFeedback}
+              onQuotaUpdate={setQuota}
+              onReportMessage={async (msgId, snippet) => {
+                try {
+                  await api.submitReport({
+                    chatId: activeChatId || null,
+                    messageId: msgId,
+                    reason: lang === 'bn' ? 'ইউজার ফ্ল্যাগ করেছেন' : 'Flagged by user',
+                    snippet: snippet.slice(0, 380),
+                  });
+                  notify(
+                    lang === 'bn'
+                      ? 'রিপোর্টটি অ্যাডমিনের কাছে পাঠানো হয়েছে।'
+                      : 'Report sent to admin review.'
+                  );
+                } catch {
+                  notify(lang === 'bn' ? 'রিপোর্ট পাঠানো যায়নি।' : 'Could not submit report.');
+                }
+              }}
               onBranchMessage={handleBranchMessage}
               onOpenArtifact={setActiveArtifact}
               onOpenLogin={() => {
@@ -1506,6 +1703,20 @@ export default function App() {
         onGoogleLogin={handleGoogleLogin}
       />
 
+      <PrivacyModal
+        open={privacyModalOpen}
+        lang={lang}
+        onClose={() => setPrivacyModalOpen(false)}
+      />
+
+      <LicenseModal
+        open={licenseModalOpen}
+        lang={lang}
+        onClose={() => setLicenseModalOpen(false)}
+      />
+
+      <OfflineIndicator lang={lang} />
+
       <AccountModal
         open={accountModalOpen}
         user={user}
@@ -1519,12 +1730,23 @@ export default function App() {
         onChangeAccent={setAccentColor}
         onChangeLang={setLang}
         onExportChats={handleExportChats}
+        onImportChats={handleImportChats}
         onSignOut={handleSignOut}
         onOpenLogin={() => {
           setAuthModalReason('manual');
           setAuthModalOpen(true);
         }}
         onOpenMemory={() => setMemoryModalOpen(true)}
+        onOpenPrivacy={() => setPrivacyModalOpen(true)}
+        onDeleteAccount={async () => {
+          await api.deleteAccount();
+          await handleSignOut();
+          notify(
+            lang === 'bn'
+              ? 'আপনার অ্যাকাউন্ট ও সব ডেটা মুছে ফেলা হয়েছে।'
+              : 'Your account and data have been permanently deleted.'
+          );
+        }}
         onOpenAdmin={isAdmin ? () => navigate('admin') : undefined}
       />
     </div>

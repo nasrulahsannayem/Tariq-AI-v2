@@ -14,6 +14,8 @@ import {
   Copy,
   Activity,
   ArrowLeft,
+  Flag,
+  Download,
 } from 'lucide-react';
 import { api } from '../api';
 import type {
@@ -21,12 +23,15 @@ import type {
   AdminSettings,
   AppFeatures,
   Lang,
+  MessageReport,
   Skill,
+  UserGroup,
   UserProfile,
+  UserRole,
 } from '../types';
 import type { AccentTheme } from '../theme';
 
-type AdminTab = 'overview' | 'gateway' | 'users' | 'skills' | 'features';
+type AdminTab = 'overview' | 'gateway' | 'users' | 'skills' | 'reports' | 'features';
 
 interface AdminPanelProps {
   lang: Lang;
@@ -70,6 +75,7 @@ export function AdminPanel({
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
 
   const [skills, setSkills] = useState<Skill[]>([]);
+  const [reports, setReports] = useState<MessageReport[]>([]);
   const [editingSkill, setEditingSkill] = useState<Partial<Skill> | null>(null);
   const [savingSkill, setSavingSkill] = useState(false);
 
@@ -82,16 +88,18 @@ export function AdminPanel({
     setLoading(true);
     setError(null);
     try {
-      const [ov, st, us, sk] = await Promise.all([
+      const [ov, st, us, sk, rp] = await Promise.all([
         api.adminOverview(),
         api.adminGetSettings(),
         api.adminListUsers(),
         api.adminListSkills(),
+        api.adminListReports(),
       ]);
       setStats(ov.stats);
       setSettings(st.settings);
       setUsers(us.users);
       setSkills(sk.skills);
+      setReports(rp.reports);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin console.');
     } finally {
@@ -172,7 +180,7 @@ export function AdminPanel({
 
   const handleUpdateUser = async (
     uid: string,
-    patch: { role?: 'user' | 'admin'; banned?: boolean; dailyLimitOverride?: number | null }
+    patch: { role?: UserRole; groupName?: UserGroup; banned?: boolean; dailyLimitOverride?: number | null }
   ) => {
     try {
       const res = await api.adminUpdateUser(uid, patch);
@@ -242,11 +250,25 @@ export function AdminPanel({
     );
   });
 
+  const handleToggleReport = async (id: string, current: 'open' | 'resolved') => {
+    const next = current === 'resolved' ? 'open' : 'resolved';
+    try {
+      const res = await api.adminResolveReport(id, next);
+      setReports((prev) => prev.map((r) => (r.id === id ? res.report : r)));
+      notify(lang === 'bn' ? 'রিপোর্ট আপডেট হয়েছে।' : 'Report updated.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update report.');
+    }
+  };
+
+  const openReportsCount = reports.filter((r) => r.status === 'open').length;
+
   const tabs: Array<{ id: AdminTab; bn: string; en: string; icon: React.ReactNode }> = [
     { id: 'overview', bn: 'ওভারভিউ', en: 'Overview', icon: <BarChart3 size={15} /> },
     { id: 'gateway', bn: 'AI গেটওয়ে ও API', en: 'AI Gateway & API', icon: <KeyRound size={15} /> },
     { id: 'users', bn: 'ইউজার ব্যবস্থাপনা', en: 'Users', icon: <Users size={15} /> },
     { id: 'skills', bn: 'স্কিল ব্যবস্থাপনা', en: 'Skills', icon: <Sparkles size={15} /> },
+    { id: 'reports', bn: `রিপোর্ট (${openReportsCount})`, en: `Reports (${openReportsCount})`, icon: <Flag size={15} /> },
     { id: 'features', bn: 'ফিচার ও ইন্টারফেস', en: 'Interface & Flags', icon: <ToggleLeft size={15} /> },
   ];
 
@@ -329,6 +351,28 @@ export function AdminPanel({
             {/* TAB: OVERVIEW */}
             {tab === 'overview' && stats && (
               <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    {lang === 'bn'
+                      ? 'লাইভ কোটা ও টোকেন কস্ট লেজার (Firestore সিঙ্ক + নিরাপদ ব্যাকএন্ড স্টোর)'
+                      : 'Live quota and token cost ledger'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await api.adminExportLedgerCsv();
+                        notify(lang === 'bn' ? 'টোকেন লেজার CSV ডাউনলোড হয়েছে।' : 'Ledger CSV downloaded.');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'CSV export failed.');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-medium hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
+                  >
+                    <Download size={13} />
+                    <span>{lang === 'bn' ? 'লেজার CSV এক্সপোর্ট' : 'Export Ledger CSV'}</span>
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   {[
                     {
@@ -704,7 +748,7 @@ export function AdminPanel({
                         <tr>
                           <th className="py-2.5 px-4 font-medium">User</th>
                           <th className="py-2.5 px-4 font-medium">UID</th>
-                          <th className="py-2.5 px-4 font-medium">Role</th>
+                          <th className="py-2.5 px-4 font-medium">Role / Group</th>
                           <th className="py-2.5 px-4 font-medium text-right">Today / Total</th>
                           <th className="py-2.5 px-4 font-medium text-right">Limit Override</th>
                           <th className="py-2.5 px-4 font-medium text-right">Status</th>
@@ -734,17 +778,33 @@ export function AdminPanel({
                                 </button>
                               </td>
                               <td className="py-3 px-4">
-                                <select
-                                  value={u.role}
-                                  disabled={isSelf}
-                                  onChange={(e) =>
-                                    handleUpdateUser(u.uid, { role: e.target.value as 'user' | 'admin' })
-                                  }
-                                  className="px-2 py-1 rounded border border-neutral-200 dark:border-neutral-700 bg-transparent text-xs disabled:opacity-60"
-                                >
-                                  <option value="user">user</option>
-                                  <option value="admin">admin</option>
-                                </select>
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    value={u.role}
+                                    disabled={isSelf}
+                                    onChange={(e) =>
+                                      handleUpdateUser(u.uid, { role: e.target.value as UserRole })
+                                    }
+                                    className="px-2 py-1 rounded border border-neutral-200 dark:border-neutral-700 bg-transparent text-xs disabled:opacity-60"
+                                  >
+                                    <option value="user">user</option>
+                                    <option value="pro">pro</option>
+                                    <option value="vip">vip</option>
+                                    <option value="admin">admin</option>
+                                  </select>
+                                  <select
+                                    value={u.groupName || 'general'}
+                                    onChange={(e) =>
+                                      handleUpdateUser(u.uid, { groupName: e.target.value as UserGroup })
+                                    }
+                                    className="px-2 py-1 rounded border border-neutral-200 dark:border-neutral-700 bg-transparent text-xs"
+                                  >
+                                    <option value="general">general</option>
+                                    <option value="business">business</option>
+                                    <option value="developer">developer</option>
+                                    <option value="vip">vip</option>
+                                  </select>
+                                </div>
                               </td>
                               <td className="py-3 px-4 text-right font-data">
                                 {u.messagesToday} / {u.totalMessages}
@@ -958,6 +1018,9 @@ export function AdminPanel({
                     { key: 'voiceTyping', bn: 'ভয়েস টাইপিং চালু', en: 'Enable Voice Typing', desc: 'Browser speech-to-text microphone button and TTS playback.' },
                     { key: 'proModeEnabled', bn: 'মডেল রাউটার সুইচ চালু', en: 'Allow Model Router Selector', desc: 'Lets users switch Auto / Fast / Deep / Search / Research.' },
                     { key: 'defaultEasyMode', bn: 'ডিফল্ট সহজ মোড', en: 'Default to Easy Mode', desc: 'Starts new visitors with Auto Smart Routing.' },
+                    { key: 'streamResumeHook', bn: 'ফেজ ৩ হুক: স্ট্রিম রিজিউম', en: 'Extension Hook: Stream Resume', desc: 'LibreChat-style reconnect hook (keep off until upstream resume endpoint is attached).' },
+                    { key: 'videoGenHook', bn: 'ফেজ ৩ হুক: ভিডিও তৈরি (খরচ সতর্কতা)', en: 'Extension Hook: Video Generation', desc: 'Cost-gated hook — kept disabled by default to protect free-tier bills.' },
+                    { key: 'musicGenHook', bn: 'ফেজ ৩ হুক: মিউজিক তৈরি (খরচ সতর্কতা)', en: 'Extension Hook: Music Generation', desc: 'Cost-gated hook — kept disabled by default to protect free-tier bills.' },
                   ] as Array<{ key: keyof AppFeatures; bn: string; en: string; desc: string }>).map((item) => (
                     <label
                       key={item.key}
@@ -1033,6 +1096,61 @@ export function AdminPanel({
                   </button>
                 </div>
               </form>
+            )}
+
+            {tab === 'reports' && (
+              <div className="rounded-xl bg-white dark:bg-[#161c1a] border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">
+                    {lang === 'bn' ? 'ইউজারের পাঠানো রিপোর্টসমূহ' : 'User Safety Reports'}
+                  </h3>
+                  <span className="text-xs font-data text-neutral-500">
+                    {openReportsCount} open · {reports.length} total
+                  </span>
+                </div>
+                {reports.length === 0 ? (
+                  <p className="p-6 text-sm text-neutral-500 text-center">
+                    {lang === 'bn' ? 'কোনো রিপোর্ট নেই।' : 'No reports submitted yet.'}
+                  </p>
+                ) : (
+                  <div className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                    {reports.map((r) => (
+                      <div key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 text-xs">
+                            <span
+                              className={`font-semibold ${
+                                r.status === 'resolved'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {r.status === 'resolved' ? 'Resolved' : 'Open'}
+                            </span>
+                            <span className="text-neutral-400 font-data">
+                              {r.reporterEmail || 'Guest'} · {new Date(r.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <p className="text-xs font-medium">{r.reason}</p>
+                          {r.snippet && (
+                            <p className="text-xs text-neutral-600 dark:text-neutral-400 bg-neutral-50 dark:bg-[#0f1312] rounded p-2 line-clamp-3">
+                              {r.snippet}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => handleToggleReport(r.id, r.status)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-medium border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer shrink-0 self-start"
+                        >
+                          {r.status === 'resolved'
+                            ? lang === 'bn' ? 'আবার খুলুন' : 'Reopen'
+                            : lang === 'bn' ? 'সমাধান হয়েছে' : 'Mark Resolved'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </>
         )}
