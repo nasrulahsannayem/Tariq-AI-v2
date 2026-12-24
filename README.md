@@ -140,4 +140,4 @@ NODE_ENV=production npm start
 
 ---
 
-Developed by Tarikul Islam
+Developed by Nasrul Ahsan Nayem
